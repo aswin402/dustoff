@@ -1,0 +1,46 @@
+# Key Features 🚀
+
+`dustoff` comes packed with powerful features designed specifically for modern developers.
+
+## 🧹 1. Global Cache Scanning & Cleaning
+Automatically detects and cleans global package caches, compiler build outputs, and offline libraries under the home directory:
+* **Rust**: Cargo registry cache (`~/.cargo/registry/cache`), extracted sources (`~/.cargo/registry/src`), and git databases (`~/.cargo/git/db`).
+* **Node.js**: npm global package cache (`~/.npm/_cacache`).
+* **Bun**: Bun install cache (`~/.bun/install/cache`).
+* **Yarn**: Yarn v1 cache (`~/.cache/yarn`) and modern Berry cache (`~/.yarn/berry/cache`).
+* **pnpm**: pnpm content-addressable store (`~/.local/share/pnpm/store` or `~/.pnpm-store`).
+* **Python**: pip wheel and HTTP cache (`~/.cache/pip`).
+* **Go**: Go build cache (`~/.cache/go-build`) and Go modules (`~/go/pkg/mod`).
+* **Gradle**: Gradle wrapper distributions and dependency caches (`~/.gradle/caches`).
+* **Maven**: Maven local artifacts (`~/.m2/repository`).
+
+---
+
+## 📂 2. Deep Project Workspace Scanner
+Finds build caches and dependency directories nested inside your development folders (e.g. `dustoff scan --path ~/projects`):
+* **Rust target folders**: `target/` next to a `Cargo.toml`.
+* **Node.js modules**: `node_modules/` next to a `package.json`.
+* **Python environments & caches**: `venv/`, `.venv/`, `__pycache__/`, `.pytest_cache/`, and `.mypy_cache/`.
+* **Gradle build cache**: `.gradle/` next to a `build.gradle` or `settings.gradle`.
+
+---
+
+## ⚡ 3. High-Performance Parallel Engine
+* **Concurrent Scanning**: Leverages `rayon` to spawn parallel threads for calculating directory sizes and counting files, completing scans of tens of gigabytes in seconds.
+* **Pruned Walks**: Prevents walking into massive, unrelated directories. Version control folders (like `.git/`, `.hg/`, `.svn/`) are pruned instantly. If a project cache directory (like `node_modules` or `target`) is encountered, `dustoff` records its stats and prunes traversal, avoiding wasting I/O on nested files.
+
+---
+
+## 🎨 4. Minimalist Terminal UI (TUI)
+Instead of static CLI prompts, running `dustoff clean` opens a clean, minimalist multi-select prompt:
+* Navigate the list of detected bloated caches using **Up/Down Arrow Keys**.
+* Check/uncheck options with **Spacebar**. Caches that are already clean (0 bytes) are unchecked by default; bloated ones are pre-selected.
+* Hit **Enter** to confirm and clean only the selected directories.
+
+---
+
+## 🛡️ 5. Built-in Safety & Security
+* **VCS Exclusion**: The scanner will never recurse into `.git` folders, ensuring your repository history is completely untouched.
+* **Dry Run Support**: Run with `--dry-run` or `-d` to preview exactly what files would be deleted, along with their sizes, without writing any changes to disk.
+* **Force Permissions**: Go modules (`~/go/pkg/mod`) are saved as read-only by Go. `dustoff` contains a custom recursive unlocker that changes file and directory permissions to writeable before removing them, avoiding permission denied crashes.
+* **Non-Interactive Mode**: Use `--yes` or `-y` to bypass TUI prompt overlays and script updates directly.

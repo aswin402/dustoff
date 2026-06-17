@@ -1,0 +1,61 @@
+# Project Files Directory 📂
+
+This document details the layout, paths, and contents of all files in the `dustoff` codebase.
+
+---
+
+## 📂 Source Code (`src/`)
+
+### 1. `src/main.rs`
+* **Purpose**: Entry point. CLI argument parser and controller.
+* **Key Functions**:
+  * `main()`: Parses args using clap and routes commands to appropriate functions.
+  * `print_logo()`: Prints the brand ASCII header to stdout.
+  * `run_global_scan()`: Controls global cache stats retrieval and formatted table printing.
+  * `run_project_scan(scan_path)`: Scans and prints table results for a project path.
+  * `run_global_clean(...)`: Prompts user via TUI multi-select and cleans global package caches.
+  * `run_project_clean(...)`: Prompts user via TUI multi-select and deletes matched local project cache directories.
+
+### 2. `src/cache.rs`
+* **Purpose**: Core data models for global developer caches and direct I/O deletion commands.
+* **Key Components**:
+  * `CacheSpec`: Struct defining a cache's name, label, description, and list of paths.
+  * `get_cache_specs()`: Returns the preconfigured list of global caches.
+  * `get_spec_stats(spec, cutoff)`: Sums total files/bytes for a spec's paths.
+  * `clean_cache_path(path, cutoff, dry_run)`: Wipes matching files inside a directory and prunes empty folders.
+  * `remove_dir_all_force(path)`: Dynamically changes folder/file permissions to writeable before calling `remove_dir_all`.
+
+### 3. `src/project_scan.rs`
+* **Purpose**: Recursive folder scan engine for local project workspaces.
+* **Key Components**:
+  * `ProjectCache`: Struct describing a matched project folder (e.g. `node_modules`).
+  * `scan_project_caches(root_path)`: Discovers project caches by recursively checking directories while pruning VCS and cache child directories, then calculates sizes in parallel using `rayon`.
+
+### 4. `src/utils.rs`
+* **Purpose**: Helper utilities for textual conversions.
+* **Key Functions**:
+  * `format_size(bytes)`: Formats integers into human-readable strings (e.g., `3.42 GB`).
+  * `parse_duration(string)`: Parses string intervals like `7d`, `30d`, `12h` into `std::time::Duration`.
+
+---
+
+## 🔧 Installation & Build Scripts (`/`)
+
+### 1. `localinstall.sh`
+* **Purpose**: Development installer.
+* **Actions**: Builds the project using `cargo build --release`, makes sure `$HOME/.local/bin` exists, copy/installs the `dustoff` binary, and verifies it is present in the path.
+
+### 2. `localupdate.sh`
+* **Purpose**: Development updater.
+* **Actions**: Rebuilds the project and replaces the global binary `~/.local/bin/dustoff` with the fresh compile.
+
+### 3. `Cargo.toml`
+* **Purpose**: Rust compiler configuration and dependency manifest.
+* **Dependencies**:
+  * `clap`: Command line argument parser.
+  * `anyhow`: Convenient error propagation.
+  * `walkdir`: File system walker.
+  * `rayon`: Data-parallelism library.
+  * `dialoguer`: Interactive terminal prompts.
+  * `colored`: Terminal color outputs.
+  * `home`: User home directory resolver.

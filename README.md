@@ -1,0 +1,115 @@
+# dustoff 🧹💨
+
+`dustoff` is a sleek, blazing-fast, and safe developer tool cache cleaner written in Rust. It helps developers detect, inspect, and clean bloated caches and build directories (e.g., `target/`, `node_modules/`, global package stores) on their system to reclaim lost disk space.
+
+Scaffolded using the `rust-cli` template in `onpkg`.
+
+---
+
+## 🚀 Key Features
+
+- **Global Cache Detection**: Automatically scans standard global developer directories (Cargo, npm, Bun, Yarn, pnpm, pip, Go modules/build, Gradle, Maven).
+- **Deep Workspace Scanning**: Recursively scans user-specified directories (e.g., your projects folder) to find localized project build outputs (`target/`, `node_modules/`, `.venv/`, `__pycache__/`, etc.).
+- **Parallel Scanning**: Uses `rayon` to scan multiple paths concurrently, scanning tens of gigabytes of files across hundreds of project directories in seconds.
+- **VCS & Cache Pruning**: Uses highly optimized directory walks that prune version control folders (like `.git/`) and avoid recursing into cache directories themselves, delivering near-instant results.
+- **Safety First**: Supports `--dry-run` to preview deletions and prompts for confirmation before removing files unless overridden with `--yes`.
+- **Time Cutoffs**: Supports deleting files older than a specific duration (e.g., `--older-than 7d` or `--older-than 30d`) for global caches.
+- **Force Removal**: Handles read-only caches gracefully (such as Go modules in `~/go/pkg/mod`) by force-unlocking permissions prior to deletion.
+
+---
+
+## 🛠️ Installation
+
+Ensure you have Rust and Cargo installed, then build the release binary:
+
+```bash
+cargo build --release
+```
+
+The compiled binary will be available at `target/release/dustoff`. You can symlink or move it to your system path:
+
+```bash
+sudo ln -s $(pwd)/target/release/dustoff /usr/local/bin/dustoff
+```
+
+---
+
+## 📖 Usage Guide
+
+`dustoff` supports two main modes of operation: **Global Cache Cleaner** and **Local Workspace Cleaner**.
+
+### 1. Scanning Caches (`scan`)
+
+#### Scan Global Developer Caches
+Scans global package managers and developer tool caches under your home directory:
+```bash
+dustoff scan
+```
+
+#### Scan Project Directories
+Recursively scans a directory (e.g. `~/projects`) for local project-level build caches (`target/`, `node_modules/`, `.venv/`, etc.):
+```bash
+dustoff scan --path ~/projects
+```
+
+---
+
+### 2. Cleaning Caches (`clean`)
+
+#### Clean All Global Caches
+Cleans all detected global caches with interactive confirmation:
+```bash
+dustoff clean
+```
+
+#### Clean Specific Global Caches
+Clean only Cargo and npm caches:
+```bash
+dustoff clean --cargo --npm
+```
+
+#### Clean with Time Cutoff
+Clean files in global caches that haven't been modified in the last 14 days:
+```bash
+dustoff clean --older-than 14d
+```
+
+#### Dry-run (Preview Deletions)
+Preview what will be deleted without actually touching any files:
+```bash
+dustoff clean --dry-run
+```
+
+#### Skip Confirmation Prompts
+Bypass confirmation prompts (useful for shell scripts or cron jobs):
+```bash
+dustoff clean --yes
+```
+
+#### Clean Local Workspace Directories
+Recursively scan and clean all local build outputs (`target/`, `node_modules/`, `.venv/`) inside a directory:
+```bash
+dustoff clean --path ~/projects/my-app
+```
+
+---
+
+## 📂 Project Structure
+
+```
+dustoff/
+├── Cargo.toml          # Cargo package definition
+├── onpkg.json          # onpkg AI Agent Project Manifest
+├── src/
+│   ├── main.rs         # Entry point & CLI subcommand logic
+│   ├── cache.rs        # Global CacheSpec definitions and file cleaner logic
+│   ├── project_scan.rs # Local project workspace scanning engine
+│   └── utils.rs        # Text formatting & duration parsing helpers
+└── onpkg_docs/         # Project requirements and specification docs
+```
+
+---
+
+## 🛡️ License
+
+This project is open-source and available under the MIT License.

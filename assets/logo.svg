@@ -1,0 +1,186 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="100%" height="100%">
+  <defs>
+    <!-- Background Gradient -->
+    <radialGradient id="bgGrad" cx="50%" cy="50%" r="70%">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </radialGradient>
+    
+    <!-- Icon Gradient -->
+    <linearGradient id="primaryGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#22d3ee"/> <!-- Cyan -->
+      <stop offset="50%" stop-color="#3b82f6"/> <!-- Blue -->
+      <stop offset="100%" stop-color="#8b5cf6"/> <!-- Purple -->
+    </linearGradient>
+
+    <!-- Glow Filter -->
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="12" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect width="100%" height="100%" fill="url(#bgGrad)"/>
+
+  <style>
+    /* Sweeping Arc Animation */
+    .sweep-arc {
+      stroke: url(#primaryGrad);
+      stroke-width: 8;
+      stroke-linecap: round;
+      fill: none;
+      stroke-dasharray: 800;
+      stroke-dashoffset: 800;
+      animation: draw-sweep 4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+
+    @keyframes draw-sweep {
+      0% {
+        stroke-dashoffset: 800;
+      }
+      30% {
+        stroke-dashoffset: 0;
+      }
+      90% {
+        stroke-dashoffset: 0;
+        opacity: 1;
+      }
+      100% {
+        stroke-dashoffset: 0;
+        opacity: 0;
+      }
+    }
+
+    /* Dust Particles Animation */
+    .dust-particle {
+      fill: #22d3ee;
+      opacity: 0;
+      animation-iteration-count: infinite;
+      animation-timing-function: ease-in-out;
+    }
+
+    .dust-1 {
+      animation-name: sweep-dust-1;
+      animation-duration: 4s;
+    }
+    .dust-2 {
+      animation-name: sweep-dust-2;
+      animation-duration: 4s;
+      animation-delay: 0.3s;
+    }
+    .dust-3 {
+      animation-name: sweep-dust-3;
+      animation-duration: 4s;
+      animation-delay: 0.6s;
+    }
+    .dust-4 {
+      animation-name: sweep-dust-4;
+      animation-duration: 4s;
+      animation-delay: 0.9s;
+    }
+
+    @keyframes sweep-dust-1 {
+      0% { transform: translate(50px, 0); opacity: 0; }
+      15% { opacity: 0.8; }
+      40% { transform: translate(-250px, -50px); opacity: 0; }
+      100% { transform: translate(-250px, -50px); opacity: 0; }
+    }
+
+    @keyframes sweep-dust-2 {
+      0% { transform: translate(30px, 20px); opacity: 0; }
+      20% { opacity: 0.9; }
+      45% { transform: translate(-280px, 10px); opacity: 0; }
+      100% { transform: translate(-280px, 10px); opacity: 0; }
+    }
+
+    @keyframes sweep-dust-3 {
+      0% { transform: translate(60px, -30px); opacity: 0; }
+      25% { opacity: 0.7; }
+      50% { transform: translate(-230px, -70px); opacity: 0; }
+      100% { transform: translate(-230px, -70px); opacity: 0; }
+    }
+
+    @keyframes sweep-dust-4 {
+      0% { transform: translate(10px, 40px); opacity: 0; }
+      30% { opacity: 0.8; }
+      55% { transform: translate(-260px, 60px); opacity: 0; }
+      100% { transform: translate(-260px, 60px); opacity: 0; }
+    }
+
+    /* Core Logo Icon Animation */
+    .logo-core {
+      fill: none;
+      stroke: url(#primaryGrad);
+      stroke-width: 16;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      filter: url(#glow);
+      transform-origin: 400px 300px;
+      animation: float-logo 6s ease-in-out infinite;
+    }
+
+    @keyframes float-logo {
+      0%, 100% { transform: translateY(0) rotate(0deg); }
+      50% { transform: translateY(-15px) rotate(2deg); }
+    }
+
+    /* Text Animation */
+    .logo-text {
+      font-family: 'Outfit', 'Inter', system-ui, sans-serif;
+      font-weight: 800;
+      fill: #ffffff;
+      font-size: 54px;
+      letter-spacing: 4px;
+      text-anchor: middle;
+      opacity: 0;
+      animation: fade-in-text 1.5s ease-out forwards;
+      animation-delay: 0.5s;
+    }
+
+    .logo-subtext {
+      font-family: 'Outfit', 'Inter', system-ui, sans-serif;
+      font-weight: 400;
+      fill: #94a3b8;
+      font-size: 16px;
+      letter-spacing: 6px;
+      text-anchor: middle;
+      opacity: 0;
+      animation: fade-in-text 1.5s ease-out forwards;
+      animation-delay: 1s;
+    }
+
+    @keyframes fade-in-text {
+      to { opacity: 1; }
+    }
+  </style>
+
+  <!-- Logo Icon Group -->
+  <g id="logo-icon">
+    <!-- Floating particles that get swept away -->
+    <circle class="dust-particle dust-1" cx="500" cy="220" r="8" filter="url(#glow)"/>
+    <circle class="dust-particle dust-2" cx="530" cy="270" r="12" filter="url(#glow)"/>
+    <circle class="dust-particle dust-3" cx="490" cy="320" r="6" filter="url(#glow)"/>
+    <circle class="dust-particle dust-4" cx="520" cy="370" r="10" filter="url(#glow)"/>
+
+    <!-- Sweeping Arc (vacuum/broom effect) -->
+    <path class="sweep-arc" d="M 520 180 A 150 150 0 0 0 280 420" />
+
+    <!-- Stylized D / Broom logo -->
+    <g class="logo-core">
+      <!-- Brush/D-handle -->
+      <path d="M 330 200 C 370 200, 440 240, 440 300 C 440 360, 370 400, 330 400 Z" />
+      <!-- Vacuum/brush bristle lines -->
+      <line x1="330" y1="200" x2="330" y2="400" />
+      <line x1="365" y1="235" x2="365" y2="365" />
+      <line x1="400" y1="270" x2="400" y2="330" />
+    </g>
+  </g>
+
+  <!-- Typography -->
+  <text class="logo-text" x="400" y="500">DUSTOFF</text>
+  <text class="logo-subtext" x="400" y="540">DEVELOPER CACHE CLEANER</text>
+</svg>

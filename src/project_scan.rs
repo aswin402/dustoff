@@ -1,0 +1,149 @@
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use rayon::prelude::*;
+use walkdir::WalkDir;
+use crate::cache::get_path_stats;
+
+#[derive(Debug, Clone)]
+pub struct ProjectCache {
+    pub path: PathBuf,
+    pub project_type: &'static str, // "Rust", "Node.js", "Python", "Java/Kotlin"
+    pub name: String,               // "target", "node_modules", etc.
+    pub size_bytes: u64,
+    pub file_count: u64,
+}
+
+struct FoundPath {
+    path: PathBuf,
+    project_type: &'static str,
+    name: String,
+}
+
+/// Recursively scans a root directory for project-level cache and build directories.
+/// Uses WalkDir to prune traversal of known directories, and Rayon to compute sizes in parallel.
+pub fn scan_project_caches(root_path: &Path) -> Vec<ProjectCache> {
+    if !root_path.exists() {
+        return Vec::new();
+    }
+
+    let found_paths = Mutex::new(Vec::new());
+
+    // Step 1: Scan and discover paths (pruning recursion into cache folders for maximum speed)
+    let walker = WalkDir::new(root_path).into_iter().filter_entry(|entry| {
+        let path = entry.path();
+        if !path.is_dir() {
+            return true;
+        }
+
+        let file_name = match path.file_name().and_then(|s| s.to_str()) {
+            Some(name) => name,
+            None => return true,
+        };
+
+        // Ignore version control systems entirely
+        if file_name == ".git" || file_name == ".hg" || file_name == ".svn" {
+            return false;
+        }
+
+        let parent = path.parent().unwrap_or(path);
+
+        // Check for Node.js node_modules
+        if file_name == "node_modules" {
+            if parent.join("package.json").exists() {
+                found_paths.lock().unwrap().push(FoundPath {
+                    path: path.to_path_buf(),
+                    project_type: "Node.js",
+                    name: "node_modules".to_string(),
+                });
+                return false; // Prune: do not walk inside node_modules
+            }
+        }
+
+        // Check for Rust / Java build target
+        if file_name == "target" {
+            let is_rust = parent.join("Cargo.toml").exists();
+            let is_java = parent.join("pom.xml").exists() || parent.join("build.gradle").exists();
+            if is_rust || is_java {
+                found_paths.lock().unwrap().push(FoundPath {
+                    path: path.to_path_buf(),
+                    project_type: if is_rust { "Rust" } else { "Java/Kotlin" },
+                    name: "target".to_string(),
+                });
+                return false; // Prune
+            }
+        }
+
+        // Check for Python virtual environments
+        if file_name == "venv" || file_name == ".venv" {
+            let is_python = parent.join("requirements.txt").exists()
+                || parent.join("pyproject.toml").exists()
+                || parent.join("setup.py").exists()
+                || parent.join("Pipfile").exists();
+            if is_python {
+                found_paths.lock().unwrap().push(FoundPath {
+                    path: path.to_path_buf(),
+                    project_type: "Python",
+                    name: file_name.to_string(),
+                });
+                return false; // Prune
+            }
+        }
+
+        // Python caches
+        if file_name == "__pycache__" {
+            found_paths.lock().unwrap().push(FoundPath {
+                path: path.to_path_buf(),
+                project_type: "Python",
+                name: "__pycache__".to_string(),
+            });
+            return false; // Prune
+        }
+
+        // Python pytest / mypy caches
+        if file_name == ".pytest_cache" || file_name == ".mypy_cache" {
+            found_paths.lock().unwrap().push(FoundPath {
+                path: path.to_path_buf(),
+                project_type: "Python",
+                name: file_name.to_string(),
+            });
+            return false; // Prune
+        }
+
+        // Gradle build cache directory (local to project)
+        if file_name == ".gradle" {
+            let is_gradle = parent.join("build.gradle").exists() || parent.join("settings.gradle").exists();
+            if is_gradle {
+                found_paths.lock().unwrap().push(FoundPath {
+                    path: path.to_path_buf(),
+                    project_type: "Java/Kotlin",
+                    name: ".gradle".to_string(),
+                });
+                return false; // Prune
+            }
+        }
+
+        true
+    });
+
+    // Run the walker to completion to gather all paths
+    for entry in walker {
+        let _ = entry; // Just drive the iteration
+    }
+
+    let discovered = found_paths.into_inner().unwrap();
+
+    // Step 2: Compute sizes in parallel using Rayon
+    discovered
+        .into_par_iter()
+        .map(|fp| {
+            let (files, size) = get_path_stats(&fp.path, None);
+            ProjectCache {
+                path: fp.path,
+                project_type: fp.project_type,
+                name: fp.name,
+                size_bytes: size,
+                file_count: files,
+            }
+        })
+        .collect()
+}

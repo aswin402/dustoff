@@ -1,0 +1,58 @@
+{
+  "agent_instructions": {
+    "active_skills": [
+      "rust.md"
+    ],
+    "docs_directory": "onpkg_docs/"
+  },
+  "architecture": {
+    "entrypoint": "src/main.rs"
+  },
+  "packages": {
+    "added_by_agent": [],
+    "core": [
+      "anyhow",
+      "clap",
+      "colored",
+      "dialoguer",
+      "home",
+      "rayon",
+      "walkdir"
+    ]
+  },
+  "project": {
+    "name": "dustoff",
+    "package_manager": "cargo",
+    "runtime": "rust",
+    "stack": "rust-cli"
+  },
+  "scripts": {
+    "build": "cargo build",
+    "dev": "cargo run",
+    "test": "cargo test"
+  },
+  "sources": {
+    "directories": [
+      "docs",
+      "src"
+    ],
+    "file_patterns": [
+      "*.md",
+      "*.rs",
+      "*.toml"
+    ],
+    "files": [
+      "Cargo.toml",
+      "README.md",
+      "docs/architecture.md",
+      "docs/features.md",
+      "docs/files.md",
+      "docs/inspiration.md",
+      "docs/working.md",
+      "src/cache.rs",
+      "src/main.rs",
+      "src/project_scan.rs",
+      "src/utils.rs"
+    ]
+  }
+}
