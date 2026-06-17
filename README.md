@@ -1,5 +1,9 @@
 # dustoff 🧹💨
 
+<p align="center">
+  <img src="assets/logo.svg" alt="dustoff Logo" width="500" />
+</p>
+
 `dustoff` is a sleek, blazing-fast, and safe developer tool cache cleaner written in Rust. It helps developers detect, inspect, and clean bloated caches and build directories (e.g., `target/`, `node_modules/`, global package stores) on their system to reclaim lost disk space.
 
 Scaffolded using the `rust-cli` template in `onpkg`.
