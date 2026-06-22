@@ -122,6 +122,22 @@ pub fn scan_project_caches(root_path: &Path) -> Vec<ProjectCache> {
             }
         }
 
+        // Check for project-local .dustoff.toml custom targets
+        let local_config_path = parent.join(".dustoff.toml");
+        if local_config_path.exists() {
+            let local_config = crate::config::load_local_config(&local_config_path);
+            if let Some(dirs) = local_config.clean_directories {
+                if dirs.contains(&file_name.to_string()) {
+                    found_paths.lock().unwrap().push(FoundPath {
+                        path: path.to_path_buf(),
+                        project_type: "Custom",
+                        name: file_name.to_string(),
+                    });
+                    return false; // Prune recursion
+                }
+            }
+        }
+
         true
     });
 
@@ -147,3 +163,51 @@ pub fn scan_project_caches(root_path: &Path) -> Vec<ProjectCache> {
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs::{create_dir_all, File};
+    use std::io::Write;
+
+    #[test]
+    fn test_scan_local_config_custom_dirs() {
+        let temp = std::env::temp_dir().join("dustoff_test_config");
+        let project = temp.join("my_project");
+        let dist = project.join("dist");
+        let tmp_build = project.join("tmp_build");
+
+        let _ = std::fs::remove_dir_all(&temp); // Clean up prior runs if any
+
+        create_dir_all(&dist).unwrap();
+        create_dir_all(&tmp_build).unwrap();
+
+        // Write .dustoff.toml
+        let mut config = File::create(project.join(".dustoff.toml")).unwrap();
+        config.write_all(b"clean_directories = [\"dist\", \"tmp_build\"]").unwrap();
+
+        // Write dummy files
+        let mut file1 = File::create(dist.join("file1.txt")).unwrap();
+        file1.write_all(b"dummy content").unwrap();
+
+        let mut file2 = File::create(tmp_build.join("file2.txt")).unwrap();
+        file2.write_all(b"dummy build content").unwrap();
+
+        let caches = scan_project_caches(&project);
+        assert_eq!(caches.len(), 2);
+
+        let dist_cache = caches.iter().find(|c| c.name == "dist").unwrap();
+        assert_eq!(dist_cache.project_type, "Custom");
+        assert_eq!(dist_cache.file_count, 1);
+        assert_eq!(dist_cache.size_bytes, 13); // "dummy content" is 13 bytes
+
+        let tmp_cache = caches.iter().find(|c| c.name == "tmp_build").unwrap();
+        assert_eq!(tmp_cache.project_type, "Custom");
+        assert_eq!(tmp_cache.file_count, 1);
+        assert_eq!(tmp_cache.size_bytes, 19); // "dummy build content" is 19 bytes
+
+        // Clean up
+        let _ = std::fs::remove_dir_all(&temp);
+    }
+}
+

@@ -139,6 +139,27 @@ pub fn get_cache_specs() -> Vec<CacheSpec> {
         paths: vec![],
     });
 
+    let global_config = crate::config::load_global_config();
+    if let Some(custom_caches) = global_config.global_caches {
+        for custom in custom_caches {
+            let paths: Vec<PathBuf> = custom.paths
+                .iter()
+                .filter_map(|p| resolve_path(p))
+                .collect();
+            
+            let name = Box::leak(custom.name.into_boxed_str());
+            let label = Box::leak(custom.label.into_boxed_str());
+            let description = Box::leak(custom.description.into_boxed_str());
+
+            specs.push(CacheSpec {
+                name,
+                label,
+                description,
+                paths,
+            });
+        }
+    }
+
     specs
 }
 
