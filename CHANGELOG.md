@@ -2,6 +2,19 @@
 
 All notable changes to the `dustoff` project will be documented in this file.
 
+## [0.1.6] - 2026-06-23
+
+### Added
+- **Modern Minimalist CLI UI**: Redesigned console visuals for a premium, sleek developer experience.
+- **Segmented Colored Breakdown Bar**: Multi-colored space allocation bar matching cache color identities (Rust `red`, Bun `yellow`, Docker `bright_cyan`, etc.).
+- **Concise Layout**: Replaced ASCII table borders with formatted single-line outputs, muting clean rows to emphasize bloated ones.
+- **Relative Path Display**: Local scan routes display relative paths (e.g. `./target`) starting from scanned directories.
+- **Benchmarking / Timing Diagnostics**: Benchmarks operations and displays scanning durations in milliseconds/seconds.
+- **Subcommand Option Defaults**: Defaulted no-subcommand calls to global scans, enhancing minimalist command-line UX.
+- **Interactive MultiSelect Theme**: Customized checkboxes (`✔`, `☐`) and indicator arrows (`❯`) to unify prompt aesthetics.
+
+---
+
 ## [0.1.5] - 2026-06-22
 
 ### Added

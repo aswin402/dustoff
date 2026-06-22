@@ -2,7 +2,7 @@
 set -e
 
 # Logo print
-echo -e "\n\e[36m\e[1m🧹 dustoff\e[0m \e[35mv0.1.5\e[0m • \e[2mSleek developer tool cache cleaner\e[0m\n"
+echo -e "\n\e[36m\e[1m🧹 dustoff\e[0m \e[35mv0.1.6\e[0m • \e[2mSleek developer tool cache cleaner\e[0m\n"
 
 echo "🔄 Updating dustoff globally..."
 

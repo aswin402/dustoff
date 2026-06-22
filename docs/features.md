@@ -32,11 +32,14 @@ Finds build caches and dependency directories nested inside your development fol
 
 ---
 
-## 🎨 4. Minimalist Terminal UI (TUI)
-Instead of static CLI prompts, running `dustoff clean` opens a clean, minimalist multi-select prompt:
-* Navigate the list of detected bloated caches using **Up/Down Arrow Keys**.
-* Check/uncheck options with **Spacebar**. Caches that are already clean (0 bytes) are unchecked by default; bloated ones are pre-selected.
-* Hit **Enter** to confirm and clean only the selected directories.
+## 🎨 4. Minimalist Terminal UI (TUI) & UX
+Redesigned visual output and interactive options for a premium terminal experience:
+* **Single-line Header**: Sleek nameplate logo and description.
+* **Proportional breakdown bars**: Multi-colored space allocation bar matching cache identities (Rust `red`, Bun `yellow`, Docker `bright_cyan`, etc.) showing disk share.
+* **Muted Clean Rows**: Clean caches are printed as subtle, single-line muted rows, drawing the eye directly to bloated items which are styled in bold green.
+* **Execution Benchmarking**: Times and displays overall scanning speed in milliseconds/seconds (e.g. `Scan completed in 680.48ms`).
+* **Subcommand Defaults**: Running `dustoff` with no subcommands defaults directly to a global scan instead of printing a verbose clap syntax error.
+* **Interactive MultiSelect Theme**: Customized interactive prompts to use clean checkboxes (`✔`, `☐`) and cyan selection pointers (`❯`).
 
 ---
 

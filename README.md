@@ -22,6 +22,7 @@ Scaffolded using the `rust-cli` template in `onpkg`.
 - **Exclusion Lists**: Supports `--exclude` or `-e` flags to specify folders, relative paths, or absolute paths to ignore during project scanning and cleaning (e.g. `--exclude build,dist`), saving scan times and preventing unintended deletions.
 - **Safety First**: Supports `--dry-run` to preview deletions and prompts for confirmation before removing files unless overridden with `--yes`.
 - **Time Cutoffs**: Supports deleting files older than a specific duration (e.g., `--older-than 7d` or `--older-than 30d`) for global caches.
+- **Minimalist & Modern UI**: Replaced rigid tables with a clean visual feed showing colored segmented breakdown bars of space share, relative path locations, muted clean caches, and execution timing benchmarks.
 - **Force Removal**: Handles read-only caches gracefully (such as Go modules in `~/go/pkg/mod`) by force-unlocking permissions prior to deletion.
 
 ---

@@ -23,7 +23,7 @@ fn print_logo() {
     println!(
         "\n{} {} • {}",
         "🧹 dustoff".cyan().bold(),
-        "v0.1.5".magenta(),
+        "v0.1.6".magenta(),
         "Sleek developer tool cache cleaner".dimmed()
     );
 }
@@ -153,7 +153,7 @@ fn get_cache_icon(name: &str) -> &'static str {
 #[derive(Parser)]
 #[command(
     name = "dustoff",
-    version = "0.1.5",
+    version = "0.1.6",
     about = "Sleek and blazing fast developer tool cache cleaner for Linux",
     long_about = "dustoff is a fast, safe, and modern command-line utility written in Rust to help developers detect, inspect, and clean bloated caches and build outputs (e.g., target, node_modules, npm cache, pip cache, go build cache) to reclaim disk space."
 )]
