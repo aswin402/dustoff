@@ -353,7 +353,7 @@ pub fn get_docker_stats() -> (u64, u64) {
 
     // Check docker first
     let output = Command::new("docker")
-        .args(&["system", "df", "--format", "{{.Type}}\t{{.Reclaimable}}\t{{.Total}}"])
+        .args(&["system", "df", "--format", "{{.Type}}\t{{.Reclaimable}}\t{{.TotalCount}}"])
         .output();
 
     if let Ok(out) = output {
@@ -366,7 +366,7 @@ pub fn get_docker_stats() -> (u64, u64) {
 
     // Try podman fallback
     let output = Command::new("podman")
-        .args(&["system", "df", "--format", "{{.Type}}\t{{.Reclaimable}}\t{{.Total}}"])
+        .args(&["system", "df", "--format", "{{.Type}}\t{{.Reclaimable}}\t{{.TotalCount}}"])
         .output();
 
     if let Ok(out) = output {
