@@ -2,17 +2,7 @@
 set -e
 
 # Logo print
-echo -e "\e[36m"
-echo "  ______   __    __   ______   ________   ______   ________  ________ "
-echo " /      \ /  |  /  | /      \ /        | /      \ /        |/        |"
-echo "/$$$$$$  |$$ |  $$ |/$$$$$$  |$$$$$$$$/ /$$$$$$  |$$$$$$$$/ $$$$$$$$/ "
-echo "$$ |  $$ |$$ |  $$ |$$ \__$$/    $$ |   $$ |  $$ |$$ |__    $$ |__    "
-echo "$$ |  $$ |$$ |  $$ |$$      \    $$ |   $$ |  $$ |$$    |   $$    |   "
-echo "$$ |  $$ |$$ |  $$ | $$$$$$  |   $$ |   $$ |  $$ |$$$$$/    $$$$$/    "
-echo "$$ |__$$ |$$ \__$$ |/  \__$$ |   $$ |   $$ \__$$ |$$ |      $$ |      "
-echo "$$    $$/ $$    $$/  $$    $$/   $$ |   $$    $$/ $$ |      $$ |      "
-echo " $$$$$$/   $$$$$$/    $$$$$$/    $$/     $$$$$$/  $$/       $$/       "
-echo -e "\n  Sleek & Blazing Fast Developer Tool Cache Cleaner for Linux\n\e[0m"
+echo -e "\n\e[36m\e[1m🧹 dustoff\e[0m \e[35mv0.1.5\e[0m • \e[2mSleek developer tool cache cleaner\e[0m\n"
 
 echo "🔨 Building dustoff in release mode..."
 cargo build --release

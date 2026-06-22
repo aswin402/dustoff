@@ -92,9 +92,8 @@ pub fn run_schedule_add(name: &str, cron: &str, args: &str) -> Result<()> {
     let updated = update_crontab_string(&current, &job);
     write_crontab(&updated)?;
     println!(
-        "{} Successfully scheduled task '{}'.",
-        "Done:".green(),
-        name.bold()
+        "  ✔ Successfully scheduled task '{}'.",
+        name.cyan().bold()
     );
     Ok(())
 }
@@ -104,9 +103,8 @@ pub fn run_schedule_remove(name: &str) -> Result<()> {
     let jobs = parse_crontab_string(&current);
     if !jobs.iter().any(|j| j.name == name) {
         println!(
-            "{} No scheduled task found with name '{}'.",
-            "Warning:".yellow(),
-            name.bold()
+            "  ⚠ No scheduled task found with name '{}'.",
+            name.yellow().bold()
         );
         return Ok(());
     }
@@ -114,9 +112,8 @@ pub fn run_schedule_remove(name: &str) -> Result<()> {
     let updated = remove_from_crontab_string(&current, name);
     write_crontab(&updated)?;
     println!(
-        "{} Successfully removed scheduled task '{}'.",
-        "Done:".green(),
-        name.bold()
+        "  ✔ Successfully removed scheduled task '{}'.",
+        name.cyan().bold()
     );
     Ok(())
 }
@@ -130,25 +127,28 @@ pub fn run_schedule_list() -> Result<()> {
         return Ok(());
     }
 
-    println!("{}", "DUSTOFF - Scheduled Clean Runs".bold().cyan());
-    println!("{}", "=".repeat(80).cyan());
-    println!(
-        "{:<20} {:<15} {:<40}",
-        "Task Name".bold(),
-        "Schedule (Cron)".bold(),
-        "Command Arguments".bold()
-    );
-    println!("{}", "-".repeat(80));
+    println!("\n{} {}", "⏰", "Scheduled Cleanup Tasks".bold().cyan());
+    println!("{}", "─".repeat(50).dimmed());
 
     for job in jobs {
         println!(
-            "{:<20} {:<15} {:<40}",
-            job.name.green(),
-            job.cron.yellow(),
+            "{} {}",
+            "●".cyan(),
+            job.name.bold().green()
+        );
+        println!(
+            "   {}  {}",
+            "schedule: ".dimmed(),
+            job.cron.yellow()
+        );
+        println!(
+            "   {}  {}\n",
+            "arguments:".dimmed(),
             job.args.dimmed()
         );
     }
-    println!("{}", "=".repeat(80));
+    
+    println!("{}", "─".repeat(50).dimmed());
     Ok(())
 }
 

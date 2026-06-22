@@ -73,6 +73,21 @@ pub fn parse_size(s: &str) -> Option<u64> {
     Some((num * multiplier) as u64)
 }
 
+/// Formats a count with commas.
+pub fn format_count(count: u64) -> String {
+    let s = count.to_string();
+    let bytes = s.as_bytes();
+    let mut result = String::new();
+    let len = bytes.len();
+    for (i, &byte) in bytes.iter().enumerate() {
+        if i > 0 && (len - i) % 3 == 0 {
+            result.push(',');
+        }
+        result.push(byte as char);
+    }
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -86,5 +101,13 @@ mod tests {
         assert_eq!(parse_size("2.096GB"), Some(2250562863));
         assert_eq!(parse_size("2.096GB (24%)"), Some(2250562863));
         assert_eq!(parse_size("invalid"), None);
+    }
+
+    #[test]
+    fn test_format_count() {
+        assert_eq!(format_count(0), "0");
+        assert_eq!(format_count(999), "999");
+        assert_eq!(format_count(1000), "1,000");
+        assert_eq!(format_count(1250350), "1,250,350");
     }
 }
