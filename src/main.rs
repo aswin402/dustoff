@@ -10,7 +10,7 @@ mod cache;
 mod project_scan;
 mod utils;
 
-use cache::{clean_cache_path, get_cache_specs, get_spec_stats, remove_dir_all_force};
+use cache::{clean_cache_path, get_cache_specs, get_spec_stats, remove_dir_all_force, clean_docker_cache};
 use project_scan::scan_project_caches;
 use utils::{format_size, parse_duration};
 
@@ -105,6 +105,10 @@ enum Commands {
         /// Clean only Maven repository
         #[arg(long)]
         maven: bool,
+
+        /// Clean only Docker / Podman cache
+        #[arg(long)]
+        docker: bool,
     },
 }
 
@@ -133,6 +137,7 @@ fn main() -> Result<()> {
             go,
             gradle,
             maven,
+            docker,
         } => {
             let cutoff = if let Some(ref ot) = older_than {
                 let duration = parse_duration(ot)
@@ -165,6 +170,7 @@ fn main() -> Result<()> {
                     go,
                     gradle,
                     maven,
+                    docker,
                 )?;
             }
         }
@@ -310,12 +316,13 @@ fn run_global_clean(
     go: bool,
     gradle: bool,
     maven: bool,
+    docker: bool,
 ) -> Result<()> {
     print_logo();
     let mut specs = get_cache_specs();
 
     // If specific flags are set, only retain those specs
-    let has_filter = cargo || npm || bun || yarn || pnpm || pip || go || gradle || maven;
+    let has_filter = cargo || npm || bun || yarn || pnpm || pip || go || gradle || maven || docker;
     if has_filter {
         specs.retain(|spec| match spec.name {
             "cargo" => cargo,
@@ -327,6 +334,7 @@ fn run_global_clean(
             "go" => go,
             "gradle" => gradle,
             "maven" => maven,
+            "docker" => docker,
             _ => false,
         });
     }
@@ -422,19 +430,35 @@ fn run_global_clean(
         let mut deleted_files = 0;
         let mut deleted_bytes = 0;
 
-        for path in &spec.paths {
-            match clean_cache_path(path, cutoff, dry_run) {
+        if spec.name == "docker" {
+            match clean_docker_cache(dry_run) {
                 Ok((files, bytes)) => {
                     deleted_files += files;
                     deleted_bytes += bytes;
                 }
                 Err(e) => {
                     eprintln!(
-                        "  {} Failed to clean path {}: {}",
+                        "  {} Failed to clean Docker: {}",
                         "Error:".red(),
-                        path.display(),
                         e
                     );
+                }
+            }
+        } else {
+            for path in &spec.paths {
+                match clean_cache_path(path, cutoff, dry_run) {
+                    Ok((files, bytes)) => {
+                        deleted_files += files;
+                        deleted_bytes += bytes;
+                    }
+                    Err(e) => {
+                        eprintln!(
+                            "  {} Failed to clean path {}: {}",
+                            "Error:".red(),
+                            path.display(),
+                            e
+                        );
+                    }
                 }
             }
         }

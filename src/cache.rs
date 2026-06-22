@@ -376,8 +376,58 @@ pub fn get_docker_stats() -> (u64, u64) {
             }
         }
     }
-
     (0, 0)
+}
+
+/// Cleans unused container images, volumes, containers, and build cache.
+pub fn clean_docker_cache(dry_run: bool) -> std::io::Result<(u64, u64)> {
+    let (items, bytes) = get_docker_stats();
+    if bytes == 0 {
+        return Ok((0, 0));
+    }
+
+    if dry_run {
+        return Ok((items, bytes));
+    }
+
+    use std::process::Command;
+
+    // Check if docker CLI is available and functional
+    let docker_check = Command::new("docker")
+        .args(&["system", "df"])
+        .output();
+
+    let is_docker = match docker_check {
+        Ok(out) => out.status.success(),
+        Err(_) => false,
+    };
+
+    if is_docker {
+        let _ = Command::new("docker")
+            .args(&["system", "prune", "-f", "--volumes"])
+            .output();
+        let _ = Command::new("docker")
+            .args(&["builder", "prune", "-f"])
+            .output();
+    } else {
+        // Fallback or verify podman
+        let podman_check = Command::new("podman")
+            .args(&["system", "df"])
+            .output();
+        
+        let is_podman = match podman_check {
+            Ok(out) => out.status.success(),
+            Err(_) => false,
+        };
+
+        if is_podman {
+            let _ = Command::new("podman")
+                .args(&["system", "prune", "-f", "--volumes"])
+                .output();
+        }
+    }
+
+    Ok((items, bytes))
 }
 
 #[cfg(test)]
