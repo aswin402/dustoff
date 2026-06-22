@@ -2,6 +2,18 @@
 
 All notable changes to the `dustoff` project will be documented in this file.
 
+## [0.1.3] - 2026-06-22
+
+### Added
+- **Configuration Files Support (`.dustoff.toml`)**: Added TOML parsing to load config options globally and locally.
+- **Global Config (`~/.config/dustoff/config.toml`)**: Allows users to specify custom global cache specs (name, label, description, paths) that dynamically merge with defaults.
+- **Local Config (`.dustoff.toml`)**: Allows users to define custom project-level directory names to clean (e.g. `dist/`, `tmp_build/`) which are dynamically processed during scanner crawls with pruning rules.
+- **Unit Tests**:
+  - `test_global_config_parsing` and `test_local_config_parsing` in `src/config.rs`: Validates correct deserialization of TOML configuration inputs.
+  - `test_scan_local_config_custom_dirs` in `src/project_scan.rs`: Validates dynamic directory scan walks with local `.dustoff.toml` mock directories.
+
+---
+
 ## [0.1.2] - 2026-06-22
 
 ### Added

@@ -110,6 +110,28 @@ dustoff history
 
 ---
 
+### 4. Configuration
+
+`dustoff` supports both global and local configuration files.
+
+#### Global Config (`~/.config/dustoff/config.toml`)
+You can define custom global cache specifications that will automatically merge with default specifications:
+```toml
+[[global_caches]]
+name = "my_custom_cache"
+label = "My Custom Cache"
+description = "Custom build caches located in my home dir"
+paths = ["~/custom-builds/cache"]
+```
+
+#### Local Config (`.dustoff.toml` in project roots)
+Define custom project-level directory names to scan and clean recursively:
+```toml
+clean_directories = ["dist", "tmp_build"]
+```
+
+---
+
 ## 📂 Project Structure
 
 ```
@@ -121,7 +143,8 @@ dustoff/
 │   ├── cache.rs        # Global CacheSpec definitions and file cleaner logic
 │   ├── project_scan.rs # Local project workspace scanning engine
 │   ├── utils.rs        # Text formatting & duration parsing helpers
-│   └── history.rs      # Database manager & history logger
+│   ├── history.rs      # Database manager & history logger
+│   └── config.rs       # Global & local TOML config loader
 └── onpkg_docs/         # Project requirements and specification docs
 ```
 
