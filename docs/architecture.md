@@ -40,6 +40,7 @@ pub struct CacheSpec {
 ```
 * **Dynamic Resolution**: Paths containing `~/` (like `~/.cargo`) are dynamically resolved at runtime using the `home` crate to point to the active user's home directory.
 * **Force Permission Cleaner**: Wiping read-only cache directories (like Go's module cache) requires changing their file permissions first. `remove_dir_all_force` recursively changes permissions to writable (`0o777` on Unix, or `set_readonly(false)` on Windows) before executing `remove_dir_all`.
+* **Command-based Caches**: Some cache specifications, such as `docker`, do not map directly to paths in the file system. Instead, they define empty `paths` and rely on custom execution handlers (`get_docker_stats` and `clean_docker_cache`) that communicate with container runtime APIs using shell CLI command outputs.
 
 ### 2. Workspace Scanning Engine (`src/project_scan.rs`)
 Scanning a large local workspace folder like `~/projects` is typically an I/O bottleneck. `dustoff` optimizes this in two stages:

@@ -13,6 +13,7 @@ Automatically detects and cleans global package caches, compiler build outputs, 
 * **Go**: Go build cache (`~/.cache/go-build`) and Go modules (`~/go/pkg/mod`).
 * **Gradle**: Gradle wrapper distributions and dependency caches (`~/.gradle/caches`).
 * **Maven**: Maven local artifacts (`~/.m2/repository`).
+* **Docker / Podman**: Unused images, containers, volumes, and build caches queried and pruned via CLI runtimes.
 
 ---
 

@@ -15,7 +15,7 @@ Scaffolded using the `rust-cli` template in `onpkg`.
 
 ## 🚀 Key Features
 
-- **Global Cache Detection**: Automatically scans standard global developer directories (Cargo, npm, Bun, Yarn, pnpm, pip, Go modules/build, Gradle, Maven).
+- **Global Cache Detection**: Automatically scans standard global developer directories (Cargo, npm, Bun, Yarn, pnpm, pip, Go modules/build, Gradle, Maven) as well as Docker and Podman container/build caches.
 - **Deep Workspace Scanning**: Recursively scans user-specified directories (e.g., your projects folder) to find localized project build outputs (`target/`, `node_modules/`, `.venv/`, `__pycache__/`, etc.).
 - **Parallel Scanning**: Uses `rayon` to scan multiple paths concurrently, scanning tens of gigabytes of files across hundreds of project directories in seconds.
 - **VCS & Cache Pruning**: Uses highly optimized directory walks that prune version control folders (like `.git/`) and avoid recursing into cache directories themselves, delivering near-instant results.
@@ -70,9 +70,9 @@ dustoff clean
 ```
 
 #### Clean Specific Global Caches
-Clean only Cargo and npm caches:
+Clean only Cargo, npm, and Docker caches:
 ```bash
-dustoff clean --cargo --npm
+dustoff clean --cargo --npm --docker
 ```
 
 #### Clean with Time Cutoff

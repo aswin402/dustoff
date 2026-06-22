@@ -24,6 +24,9 @@ This document details the layout, paths, and contents of all files in the `dusto
   * `get_spec_stats(spec, cutoff)`: Sums total files/bytes for a spec's paths.
   * `clean_cache_path(path, cutoff, dry_run)`: Wipes matching files inside a directory and prunes empty folders.
   * `remove_dir_all_force(path)`: Dynamically changes folder/file permissions to writeable before calling `remove_dir_all`.
+  * `clean_docker_cache(dry_run)`: Wipes Docker/Podman cache systems using prune command lines.
+  * `parse_docker_df_output(stdout)`: Parses CLI stdout into summed items and reclaimable bytes count.
+  * `get_docker_stats()`: Executes active runtime command-line system check to retrieve storage usage.
 
 ### 3. `src/project_scan.rs`
 * **Purpose**: Recursive folder scan engine for local project workspaces.
@@ -36,6 +39,7 @@ This document details the layout, paths, and contents of all files in the `dusto
 * **Key Functions**:
   * `format_size(bytes)`: Formats integers into human-readable strings (e.g., `3.42 GB`).
   * `parse_duration(string)`: Parses string intervals like `7d`, `30d`, `12h` into `std::time::Duration`.
+  * `parse_size(string)`: Converts strings representing storage space (e.g., `2.096GB`) back to raw `u64` bytes.
 
 ---
 
