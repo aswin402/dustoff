@@ -132,12 +132,22 @@ pub fn get_cache_specs() -> Vec<CacheSpec> {
         description: "Local Maven dependency artifact repository (~/.m2/repository)",
         paths: maven_paths.into_iter().filter_map(|p| p).collect(),
     });
+    specs.push(CacheSpec {
+        name: "docker",
+        label: "Docker / Podman Cache",
+        description: "Docker/Podman unused images, containers, volumes, and build caches",
+        paths: vec![],
+    });
 
     specs
 }
 
 /// Calculate file count and total size (bytes) for a cache spec, optionally filtering by cutoff.
 pub fn get_spec_stats(spec: &CacheSpec, cutoff: Option<SystemTime>) -> (u64, u64) {
+    if spec.name == "docker" {
+        return get_docker_stats();
+    }
+
     let mut total_files = 0;
     let mut total_bytes = 0;
 
@@ -307,3 +317,79 @@ fn clean_empty_dirs(path: &Path) -> std::io::Result<()> {
 
     Ok(())
 }
+
+/// Helper to parse standard docker system df tab-separated output.
+pub fn parse_docker_df_output(stdout: &str) -> (u64, u64) {
+    let mut total_items = 0;
+    let mut total_bytes = 0;
+
+    for line in stdout.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let parts: Vec<&str> = line.split('\t').collect();
+        if parts.len() >= 2 {
+            let reclaimable = parts[1];
+            if let Some(bytes) = crate::utils::parse_size(reclaimable) {
+                total_bytes += bytes;
+            }
+        }
+        if parts.len() >= 3 {
+            if let Ok(count) = parts[2].trim().parse::<u64>() {
+                total_items += count;
+            }
+        } else if parts.len() >= 1 {
+            total_items += 1;
+        }
+    }
+
+    (total_items, total_bytes)
+}
+
+/// Queries local Docker or Podman CLI systems for cache usage.
+pub fn get_docker_stats() -> (u64, u64) {
+    use std::process::Command;
+
+    // Check docker first
+    let output = Command::new("docker")
+        .args(&["system", "df", "--format", "{{.Type}}\t{{.Reclaimable}}\t{{.Total}}"])
+        .output();
+
+    if let Ok(out) = output {
+        if out.status.success() {
+            if let Ok(stdout) = String::from_utf8(out.stdout) {
+                return parse_docker_df_output(&stdout);
+            }
+        }
+    }
+
+    // Try podman fallback
+    let output = Command::new("podman")
+        .args(&["system", "df", "--format", "{{.Type}}\t{{.Reclaimable}}\t{{.Total}}"])
+        .output();
+
+    if let Ok(out) = output {
+        if out.status.success() {
+            if let Ok(stdout) = String::from_utf8(out.stdout) {
+                return parse_docker_df_output(&stdout);
+            }
+        }
+    }
+
+    (0, 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_docker_df_output() {
+        let sample = "Images\t2.096GB (24%)\t11\nContainers\t0B (0%)\t1\nLocal Volumes\t16.4GB (99%)\t9\nBuild Cache\t35.76MB\t41\n";
+        let (items, bytes) = parse_docker_df_output(sample);
+        assert_eq!(items, 62);
+        assert_eq!(bytes, 19897425853);
+    }
+}
+
