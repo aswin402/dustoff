@@ -111,6 +111,8 @@ enum Commands {
         #[arg(long)]
         docker: bool,
     },
+    /// View history of cleanup operations and space reclaimed
+    History,
 }
 
 fn main() -> Result<()> {
@@ -174,6 +176,9 @@ fn main() -> Result<()> {
                     docker,
                 )?;
             }
+        }
+        Commands::History => {
+            run_history()?;
         }
     }
 
@@ -426,7 +431,7 @@ fn run_global_clean(
 
     println!("\n{}", "Cleaning selected caches...".cyan());
 
-    for (spec, _, _) in results {
+    for &(spec, _, _) in &results {
         println!("Cleaning {}...", spec.label.cyan());
         let mut deleted_files = 0;
         let mut deleted_bytes = 0;
@@ -479,6 +484,19 @@ fn run_global_clean(
                 format_size(deleted_bytes)
             );
         }
+    }
+
+    if !dry_run && total_bytes > 0 {
+        let timestamp = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC").to_string();
+        let targets = results.iter().map(|(spec, _, _)| spec.name.to_string()).collect();
+        let entry = history::HistoryEntry {
+            timestamp,
+            action_type: "Clean Global".to_string(),
+            bytes_reclaimed: total_bytes,
+            files_cleaned: total_files,
+            targets,
+        };
+        history::append_history_entry(entry);
     }
 
     if !dry_run {
@@ -571,7 +589,7 @@ fn run_project_clean(clean_path: &std::path::Path, dry_run: bool, yes: bool) -> 
 
     println!("\n{}", "Cleaning project directories...".cyan());
 
-    for cache in project_caches {
+    for cache in &project_caches {
         if dry_run {
             println!(
                 "  {} Would delete {} ({}): {}",
@@ -596,9 +614,81 @@ fn run_project_clean(clean_path: &std::path::Path, dry_run: bool, yes: bool) -> 
         }
     }
 
+    if !dry_run && total_bytes > 0 {
+        let timestamp = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC").to_string();
+        let targets = project_caches.iter().map(|c| c.name.clone()).collect();
+        let entry = history::HistoryEntry {
+            timestamp,
+            action_type: "Clean Local".to_string(),
+            bytes_reclaimed: total_bytes,
+            files_cleaned: total_files,
+            targets,
+        };
+        history::append_history_entry(entry);
+    }
+
     if !dry_run {
         println!("\n{}", "Cleanup complete! All local project caches have been removed.".green().bold());
     }
+
+    Ok(())
+}
+
+fn run_history() -> Result<()> {
+    print_logo();
+    let log = history::load_history();
+    if log.entries.is_empty() {
+        println!("{}", "No cleanup history found.".yellow());
+        return Ok(());
+    }
+
+    println!("{}", "DUSTOFF - Cleanup History Log".bold().cyan());
+    println!("{}", "=".repeat(95).cyan());
+    println!(
+        "{:<22} {:<15} {:<15} {:<15} {:<20}",
+        "Date & Time".bold(),
+        "Action".bold(),
+        "Files Cleaned".bold(),
+        "Size Reclaimed".bold(),
+        "Targets Affected".bold()
+    );
+    println!("{}", "-".repeat(95));
+
+    let mut total_runs = 0;
+    let mut total_files = 0;
+    let mut total_bytes = 0;
+
+    for entry in &log.entries {
+        let targets_str = entry.targets.join(", ");
+        let targets_truncated = if targets_str.len() > 20 {
+            format!("{}...", &targets_str[..17])
+        } else {
+            targets_str
+        };
+
+        println!(
+            "{:<22} {:<15} {:<15} {:<15} {:<20}",
+            entry.timestamp.green(),
+            entry.action_type.cyan(),
+            entry.files_cleaned,
+            format_size(entry.bytes_reclaimed).yellow(),
+            targets_truncated.dimmed()
+        );
+        total_runs += 1;
+        total_files += entry.files_cleaned;
+        total_bytes += entry.bytes_reclaimed;
+    }
+
+    println!("{}", "=".repeat(95));
+    println!(
+        "{}: {} | {}: {} | {}: {}",
+        "Total Clean Runs".bold().cyan(),
+        total_runs,
+        "Total Files Cleared".bold().cyan(),
+        total_files,
+        "Total Reclaimed All-Time".bold().yellow(),
+        format_size(total_bytes).bold().yellow()
+    );
 
     Ok(())
 }
