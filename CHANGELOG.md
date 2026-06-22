@@ -2,6 +2,17 @@
 
 All notable changes to the `dustoff` project will be documented in this file.
 
+## [0.1.2] - 2026-06-22
+
+### Added
+- **Cleanup History Log**: Added tracking database `~/.local/share/dustoff/history.json` to log disk space reclamation runs.
+- **Subcommand `dustoff history`**: Renders a neat terminal table showing timestamps, run type (Global or Local), targets, files cleaned, and size reclaimed, along with all-time cumulative totals.
+- **Clean hooks**: Automatically record successful runs from global and project workspace clean commands.
+- **Dependencies**: Added lightweight serde, serde_json, and chrono crates.
+
+### Fixed
+- Fixed Docker template formatting command parsing by querying `.TotalCount` instead of `.Total`.
+
 ---
 
 ## [0.1.1] - 2026-06-22

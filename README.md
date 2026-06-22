@@ -101,6 +101,15 @@ dustoff clean --path ~/projects/my-app
 
 ---
 
+### 3. Viewing History (`history`)
+
+View the historical log and cumulative statistics of all-time reclaimed space:
+```bash
+dustoff history
+```
+
+---
+
 ## 📂 Project Structure
 
 ```
@@ -111,7 +120,8 @@ dustoff/
 │   ├── main.rs         # Entry point & CLI subcommand logic
 │   ├── cache.rs        # Global CacheSpec definitions and file cleaner logic
 │   ├── project_scan.rs # Local project workspace scanning engine
-│   └── utils.rs        # Text formatting & duration parsing helpers
+│   ├── utils.rs        # Text formatting & duration parsing helpers
+│   └── history.rs      # Database manager & history logger
 └── onpkg_docs/         # Project requirements and specification docs
 ```
 

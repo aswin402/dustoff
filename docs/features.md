@@ -45,3 +45,12 @@ Instead of static CLI prompts, running `dustoff clean` opens a clean, minimalist
 * **Dry Run Support**: Run with `--dry-run` or `-d` to preview exactly what files would be deleted, along with their sizes, without writing any changes to disk.
 * **Force Permissions**: Go modules (`~/go/pkg/mod`) are saved as read-only by Go. `dustoff` contains a custom recursive unlocker that changes file and directory permissions to writeable before removing them, avoiding permission denied crashes.
 * **Non-Interactive Mode**: Use `--yes` or `-y` to bypass TUI prompt overlays and script updates directly.
+
+---
+
+## 📊 6. Cleanup History Log
+Tracks and reports cumulative disk space reclaimed over time (viewable via `dustoff history`):
+* **Audit Database**: Saves cleanup session metadata locally in `~/.local/share/dustoff/history.json`.
+* **Details Recorded**: Logs timestamps, action type (Global/Local), targets affected, file counts, and reclaimed bytes.
+* **Summary Stats**: Calculates and displays total clean runs, total files deleted, and all-time cumulative disk space reclaimed.
+
