@@ -64,10 +64,21 @@ pub fn write_crontab(content: &str) -> Result<()> {
 }
 
 pub fn run_schedule_add(name: &str, cron: &str, args: &str) -> Result<()> {
+    let is_special = matches!(
+        cron.trim(),
+        "@reboot"
+            | "@yearly"
+            | "@annually"
+            | "@monthly"
+            | "@weekly"
+            | "@daily"
+            | "@midnight"
+            | "@hourly"
+    );
     let fields = cron.split_whitespace().count();
-    if fields != 5 {
+    if !is_special && fields != 5 {
         return Err(anyhow!(
-            "Cron expression must have exactly 5 fields (e.g., \"0 2 * * *\"), found {}",
+            "Cron expression must have exactly 5 fields (e.g., \"0 2 * * *\") or a special shortcut (e.g., \"@reboot\"), found {}",
             fields
         ));
     }
@@ -158,10 +169,17 @@ pub fn parse_crontab_string(content: &str) -> Vec<ScheduledJob> {
                 if i + 1 < lines.len() {
                     let cmd_line = lines[i + 1].trim();
                     let tokens: Vec<&str> = cmd_line.split_whitespace().collect();
-                    if tokens.len() >= 6 {
-                        let cron = tokens[0..5].join(" ");
-                        let args = tokens[6..].join(" ");
-                        jobs.push(ScheduledJob { name, cron, args });
+                    if tokens.len() >= 2 {
+                        let is_special = tokens[0].starts_with('@');
+                        if is_special {
+                            let cron = tokens[0].to_string();
+                            let args = tokens[2..].join(" ");
+                            jobs.push(ScheduledJob { name, cron, args });
+                        } else if tokens.len() >= 6 {
+                            let cron = tokens[0..5].join(" ");
+                            let args = tokens[6..].join(" ");
+                            jobs.push(ScheduledJob { name, cron, args });
+                        }
                     }
                 }
             }
@@ -332,5 +350,20 @@ mod tests {
         assert!(!updated.contains("nightly"));
         assert!(updated.contains("0 5 * * 1 echo \"hello\""));
         assert!(updated.contains("# Other comment"));
+    }
+
+    #[test]
+    fn test_special_cron_shortcuts() {
+        let sample = r#"
+# Some user comments
+# >>> DUSTOFF START: boot_clean >>>
+@reboot /usr/bin/dustoff clean -y --older-than 7d
+# <<< DUSTOFF END: boot_clean <<<
+"#;
+        let jobs = parse_crontab_string(sample);
+        assert_eq!(jobs.len(), 1);
+        assert_eq!(jobs[0].name, "boot_clean");
+        assert_eq!(jobs[0].cron, "@reboot");
+        assert_eq!(jobs[0].args, "clean -y --older-than 7d");
     }
 }
