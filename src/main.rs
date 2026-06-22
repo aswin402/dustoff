@@ -10,6 +10,7 @@ mod cache;
 mod config;
 mod history;
 mod project_scan;
+mod schedule;
 mod utils;
 
 use cache::{
@@ -38,7 +39,7 @@ fn print_logo() {
 #[derive(Parser)]
 #[command(
     name = "dustoff",
-    version = "0.1.4",
+    version = "0.1.5",
     before_help = LOGO_TEXT,
     about = "Sleek and blazing fast developer tool cache cleaner for Linux",
     long_about = "dustoff is a fast, safe, and modern command-line utility written in Rust to help developers detect, inspect, and clean bloated caches and build outputs (e.g., target, node_modules, npm cache, pip cache, go build cache) to reclaim disk space."
@@ -124,6 +125,37 @@ enum Commands {
     },
     /// View history of cleanup operations and space reclaimed
     History,
+    /// Manage automated background cleanup schedules (via cron)
+    Schedule {
+        #[command(subcommand)]
+        command: ScheduleCommands,
+    },
+}
+
+#[derive(Subcommand)]
+enum ScheduleCommands {
+    /// Add a new scheduled clean task
+    Add {
+        /// Unique alphanumeric name for the task
+        #[arg(short, long)]
+        name: String,
+
+        /// Cron expression for timing (5 fields: min hour day month weekday)
+        #[arg(short, long)]
+        cron: String,
+
+        /// Arguments to pass to dustoff clean (e.g., "clean -y --older-than 7d")
+        #[arg(short, long)]
+        args: String,
+    },
+    /// List all scheduled dustoff cleanup tasks
+    List,
+    /// Remove a scheduled clean task by name
+    Remove {
+        /// Name of the scheduled task to remove
+        #[arg(short, long)]
+        name: String,
+    },
 }
 
 fn main() -> Result<()> {
@@ -194,6 +226,17 @@ fn main() -> Result<()> {
         Commands::History => {
             run_history()?;
         }
+        Commands::Schedule { command } => match command {
+            ScheduleCommands::Add { name, cron, args } => {
+                schedule::run_schedule_add(&name, &cron, &args)?;
+            }
+            ScheduleCommands::List => {
+                schedule::run_schedule_list()?;
+            }
+            ScheduleCommands::Remove { name } => {
+                schedule::run_schedule_remove(&name)?;
+            }
+        },
     }
 
     Ok(())

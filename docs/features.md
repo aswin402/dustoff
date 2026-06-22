@@ -64,3 +64,13 @@ Tracks and reports cumulative disk space reclaimed over time (viewable via `dust
   - The absolute path.
 * **Traversal Pruning**: Instantly prunes the directory tree when matching an excluded directory, saving CPU cycles and disk I/O.
 
+---
+
+## 📅 8. CLI-Managed Background Scheduling (via Cron)
+* **Linux Crontab Integration**: Seamlessly interface with the system crontab (`crontab -l`, `crontab -`) to schedule automated cleanups without running background daemon processes or eating RAM.
+* **Granular Management**:
+  - `dustoff schedule add --name <name> --cron <expr> --args <args>`: Registers a new cron job.
+  - `dustoff schedule list`: Renders a table of all registered dustoff schedules.
+  - `dustoff schedule remove --name <name>`: Safely cleans up and deletes job entries from user crontab.
+* **Block Tagging Isolation**: Encapsulates scheduled clean commands inside comments, preventing dustoff from ever touching any other user-defined cron jobs.
+

@@ -41,6 +41,14 @@ This document details the layout, paths, and contents of all files in the `dusto
   * `parse_duration(string)`: Parses string intervals like `7d`, `30d`, `12h` into `std::time::Duration`.
   * `parse_size(string)`: Converts strings representing storage space (e.g., `2.096GB`) back to raw `u64` bytes.
 
+### 5. `src/schedule.rs`
+* **Purpose**: Background execution scheduler through crontab interface.
+* **Key Components**:
+  * `ScheduledJob`: Struct holding name, cron string, and CLI clean arguments.
+  * `parse_crontab_string(...)` / `update_crontab_string(...)` / `remove_from_crontab_string(...)`: Parses and edits raw crontab configurations inside tagged comment delimiters.
+  * `read_crontab()` / `write_crontab(...)`: Runs crontab processes for subprocess I/O.
+  * `run_schedule_add(...)` / `run_schedule_list()` / `run_schedule_remove(...)`: Orchestrates the CLI commands.
+
 ---
 
 ## 🔧 Installation & Build Scripts (`/`)

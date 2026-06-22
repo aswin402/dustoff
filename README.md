@@ -123,7 +123,31 @@ dustoff history
 
 ---
 
-### 4. Configuration
+### 4. Background Scheduling (`schedule`)
+
+Schedule clean tasks to run automatically in the background via Linux cron.
+
+#### Add a Scheduled Cleanup
+Schedule a weekly clean of files older than 14 days every Sunday at midnight:
+```bash
+dustoff schedule add --name weekly_prune --cron "0 0 * * 0" --args "clean -y --older-than 14d"
+```
+
+#### List Active Schedules
+List all clean schedules managed by `dustoff`:
+```bash
+dustoff schedule list
+```
+
+#### Remove a Scheduled Cleanup
+Remove a task by its registered name:
+```bash
+dustoff schedule remove --name weekly_prune
+```
+
+---
+
+### 5. Configuration
 
 `dustoff` supports both global and local configuration files.
 
@@ -157,7 +181,8 @@ dustoff/
 │   ├── project_scan.rs # Local project workspace scanning engine
 │   ├── utils.rs        # Text formatting & duration parsing helpers
 │   ├── history.rs      # Database manager & history logger
-│   └── config.rs       # Global & local TOML config loader
+│   ├── config.rs       # Global & local TOML config loader
+│   └── schedule.rs     # Background execution scheduler (cron)
 └── onpkg_docs/         # Project requirements and specification docs
 ```
 

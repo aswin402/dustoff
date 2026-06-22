@@ -2,6 +2,19 @@
 
 All notable changes to the `dustoff` project will be documented in this file.
 
+## [0.1.5] - 2026-06-22
+
+### Added
+- **CLI Cron Scheduling (`dustoff schedule`)**: Added native Linux crontab integration allowing developers to schedule automated clean runs directly from the command line.
+- **Schedule Management Commands**:
+  - `dustoff schedule add`: Installs/overwrites a named clean task.
+  - `dustoff schedule list`: Renders a table of all active scheduled clean tasks.
+  - `dustoff schedule remove`: Safely removes a task by name.
+- **Safe Block Modification**: Integrates block comments inside crontab to identify and modify task blocks without touching any other custom crontab commands.
+- **Unit and Integration Tests**: Added test suite verifying block parsing, additions, modifications, and removals.
+
+---
+
 ## [0.1.4] - 2026-06-22
 
 ### Added
