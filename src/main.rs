@@ -9,6 +9,7 @@ use rayon::prelude::*;
 mod cache;
 mod project_scan;
 mod utils;
+mod history;
 
 use cache::{clean_cache_path, get_cache_specs, get_spec_stats, remove_dir_all_force, clean_docker_cache};
 use project_scan::scan_project_caches;
