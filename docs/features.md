@@ -54,3 +54,13 @@ Tracks and reports cumulative disk space reclaimed over time (viewable via `dust
 * **Details Recorded**: Logs timestamps, action type (Global/Local), targets affected, file counts, and reclaimed bytes.
 * **Summary Stats**: Calculates and displays total clean runs, total files deleted, and all-time cumulative disk space reclaimed.
 
+---
+
+## 🚫 7. Directory & Path Exclusion Lists
+* **Command line flag `--exclude` (or `-e`)**: Allows you to exclude specific directory names or paths from recursive project scans and clean operations.
+* **Smart Matching**: Excludes folders matching:
+  - The exact folder name (e.g. `test_dir`).
+  - The relative path from the scanned root (e.g. `src/tmp`).
+  - The absolute path.
+* **Traversal Pruning**: Instantly prunes the directory tree when matching an excluded directory, saving CPU cycles and disk I/O.
+

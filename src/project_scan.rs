@@ -1,8 +1,8 @@
+use crate::cache::get_path_stats;
+use rayon::prelude::*;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use rayon::prelude::*;
 use walkdir::WalkDir;
-use crate::cache::get_path_stats;
 
 #[derive(Debug, Clone)]
 pub struct ProjectCache {
@@ -21,7 +21,7 @@ struct FoundPath {
 
 /// Recursively scans a root directory for project-level cache and build directories.
 /// Uses WalkDir to prune traversal of known directories, and Rayon to compute sizes in parallel.
-pub fn scan_project_caches(root_path: &Path) -> Vec<ProjectCache> {
+pub fn scan_project_caches(root_path: &Path, exclude_dirs: &[String]) -> Vec<ProjectCache> {
     if !root_path.exists() {
         return Vec::new();
     }
@@ -42,6 +42,21 @@ pub fn scan_project_caches(root_path: &Path) -> Vec<ProjectCache> {
 
         // Ignore version control systems entirely
         if file_name == ".git" || file_name == ".hg" || file_name == ".svn" {
+            return false;
+        }
+
+        // Exclude directories specified by the user
+        if exclude_dirs.iter().any(|ex| {
+            if file_name == ex {
+                return true;
+            }
+            if let Ok(rel_path) = path.strip_prefix(root_path) {
+                if rel_path.to_string_lossy() == *ex {
+                    return true;
+                }
+            }
+            path.to_string_lossy() == *ex
+        }) {
             return false;
         }
 
@@ -111,7 +126,8 @@ pub fn scan_project_caches(root_path: &Path) -> Vec<ProjectCache> {
 
         // Gradle build cache directory (local to project)
         if file_name == ".gradle" {
-            let is_gradle = parent.join("build.gradle").exists() || parent.join("settings.gradle").exists();
+            let is_gradle =
+                parent.join("build.gradle").exists() || parent.join("settings.gradle").exists();
             if is_gradle {
                 found_paths.lock().unwrap().push(FoundPath {
                     path: path.to_path_buf(),
@@ -184,7 +200,9 @@ mod tests {
 
         // Write .dustoff.toml
         let mut config = File::create(project.join(".dustoff.toml")).unwrap();
-        config.write_all(b"clean_directories = [\"dist\", \"tmp_build\"]").unwrap();
+        config
+            .write_all(b"clean_directories = [\"dist\", \"tmp_build\"]")
+            .unwrap();
 
         // Write dummy files
         let mut file1 = File::create(dist.join("file1.txt")).unwrap();
@@ -193,7 +211,7 @@ mod tests {
         let mut file2 = File::create(tmp_build.join("file2.txt")).unwrap();
         file2.write_all(b"dummy build content").unwrap();
 
-        let caches = scan_project_caches(&project);
+        let caches = scan_project_caches(&project, &[]);
         assert_eq!(caches.len(), 2);
 
         let dist_cache = caches.iter().find(|c| c.name == "dist").unwrap();
@@ -209,5 +227,53 @@ mod tests {
         // Clean up
         let _ = std::fs::remove_dir_all(&temp);
     }
-}
 
+    #[test]
+    fn test_scan_with_exclusions() {
+        let temp = std::env::temp_dir().join("dustoff_test_exclude");
+        let project = temp.join("my_project");
+        let node_modules = project.join("node_modules");
+        let target = project.join("target");
+        let sub_project = project.join("sub_project");
+        let sub_target = sub_project.join("target");
+
+        let _ = std::fs::remove_dir_all(&temp);
+
+        create_dir_all(&node_modules).unwrap();
+        create_dir_all(&target).unwrap();
+        create_dir_all(&sub_target).unwrap();
+
+        // Write Cargo.toml / package.json to make them valid caches
+        File::create(project.join("Cargo.toml")).unwrap();
+        File::create(project.join("package.json")).unwrap();
+        File::create(sub_project.join("Cargo.toml")).unwrap();
+
+        // 1. Without exclusions
+        let caches = scan_project_caches(&project, &[]);
+        assert_eq!(caches.len(), 3);
+
+        // 2. Exclude by exact folder name "target" (should exclude both target dirs)
+        let caches_ex_target = scan_project_caches(&project, &["target".to_string()]);
+        assert_eq!(caches_ex_target.len(), 1);
+        assert_eq!(caches_ex_target[0].name, "node_modules");
+
+        // 3. Exclude by sub-directory prune "sub_project"
+        let caches_ex_sub = scan_project_caches(&project, &["sub_project".to_string()]);
+        assert_eq!(caches_ex_sub.len(), 2);
+        assert!(caches_ex_sub.iter().any(|c| c.name == "node_modules"));
+        assert!(caches_ex_sub
+            .iter()
+            .any(|c| c.name == "target" && c.path == target));
+
+        // 4. Exclude by relative path "sub_project/target"
+        let caches_ex_rel = scan_project_caches(&project, &["sub_project/target".to_string()]);
+        assert_eq!(caches_ex_rel.len(), 2);
+        assert!(caches_ex_rel.iter().any(|c| c.name == "node_modules"));
+        assert!(caches_ex_rel
+            .iter()
+            .any(|c| c.name == "target" && c.path == target));
+
+        // Clean up
+        let _ = std::fs::remove_dir_all(&temp);
+    }
+}

@@ -32,7 +32,7 @@ This document details the layout, paths, and contents of all files in the `dusto
 * **Purpose**: Recursive folder scan engine for local project workspaces.
 * **Key Components**:
   * `ProjectCache`: Struct describing a matched project folder (e.g. `node_modules`).
-  * `scan_project_caches(root_path)`: Discovers project caches by recursively checking directories while pruning VCS and cache child directories, then calculates sizes in parallel using `rayon`.
+  * `scan_project_caches(root_path, exclude_dirs)`: Discovers project caches by recursively checking directories while pruning VCS, custom exclusion paths, and cache child directories, then calculates sizes in parallel using `rayon`.
 
 ### 4. `src/utils.rs`
 * **Purpose**: Helper utilities for textual conversions.

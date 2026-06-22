@@ -2,6 +2,15 @@
 
 All notable changes to the `dustoff` project will be documented in this file.
 
+## [0.1.4] - 2026-06-22
+
+### Added
+- **Directory Exclusion Lists (`--exclude` / `-e`)**: Added the option to pass directories or paths to exclude from project scans and clean operations.
+- **WalkDir Pruning Optimization**: Directory exclusions are checked during traversal, preventing costly recursions into excluded directories.
+- **Unit and Integration Tests**: Added test cases under `src/project_scan.rs` (`test_scan_with_exclusions`) validating folder-level and path-level exclusion checks.
+
+---
+
 ## [0.1.3] - 2026-06-22
 
 ### Added

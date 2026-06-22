@@ -19,6 +19,7 @@ Scaffolded using the `rust-cli` template in `onpkg`.
 - **Deep Workspace Scanning**: Recursively scans user-specified directories (e.g., your projects folder) to find localized project build outputs (`target/`, `node_modules/`, `.venv/`, `__pycache__/`, etc.).
 - **Parallel Scanning**: Uses `rayon` to scan multiple paths concurrently, scanning tens of gigabytes of files across hundreds of project directories in seconds.
 - **VCS & Cache Pruning**: Uses highly optimized directory walks that prune version control folders (like `.git/`) and avoid recursing into cache directories themselves, delivering near-instant results.
+- **Exclusion Lists**: Supports `--exclude` or `-e` flags to specify folders, relative paths, or absolute paths to ignore during project scanning and cleaning (e.g. `--exclude build,dist`), saving scan times and preventing unintended deletions.
 - **Safety First**: Supports `--dry-run` to preview deletions and prompts for confirmation before removing files unless overridden with `--yes`.
 - **Time Cutoffs**: Supports deleting files older than a specific duration (e.g., `--older-than 7d` or `--older-than 30d`) for global caches.
 - **Force Removal**: Handles read-only caches gracefully (such as Go modules in `~/go/pkg/mod`) by force-unlocking permissions prior to deletion.
@@ -59,6 +60,12 @@ Recursively scans a directory (e.g. `~/projects`) for local project-level build 
 dustoff scan --path ~/projects
 ```
 
+#### Scan Project Directories with Exclusions
+Recursively scans a directory while ignoring specific folders or paths (comma-separated):
+```bash
+dustoff scan --path ~/projects --exclude target,build,sub_project/node_modules
+```
+
 ---
 
 ### 2. Cleaning Caches (`clean`)
@@ -97,6 +104,12 @@ dustoff clean --yes
 Recursively scan and clean all local build outputs (`target/`, `node_modules/`, `.venv/`) inside a directory:
 ```bash
 dustoff clean --path ~/projects/my-app
+```
+
+#### Clean Local Workspace Directories with Exclusions
+Clean local workspace build caches while skipping excluded paths:
+```bash
+dustoff clean --path ~/projects --exclude build,dist
 ```
 
 ---

@@ -1,18 +1,20 @@
-use std::path::PathBuf;
-use std::time::SystemTime;
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use colored::Colorize;
 use dialoguer::{theme::ColorfulTheme, Confirm, MultiSelect};
 use rayon::prelude::*;
+use std::path::PathBuf;
+use std::time::SystemTime;
 
 mod cache;
+mod config;
+mod history;
 mod project_scan;
 mod utils;
-mod history;
-mod config;
 
-use cache::{clean_cache_path, get_cache_specs, get_spec_stats, remove_dir_all_force, clean_docker_cache};
+use cache::{
+    clean_cache_path, clean_docker_cache, get_cache_specs, get_spec_stats, remove_dir_all_force,
+};
 use project_scan::scan_project_caches;
 use utils::{format_size, parse_duration};
 
@@ -36,7 +38,7 @@ fn print_logo() {
 #[derive(Parser)]
 #[command(
     name = "dustoff",
-    version = "0.1.3",
+    version = "0.1.4",
     before_help = LOGO_TEXT,
     about = "Sleek and blazing fast developer tool cache cleaner for Linux",
     long_about = "dustoff is a fast, safe, and modern command-line utility written in Rust to help developers detect, inspect, and clean bloated caches and build outputs (e.g., target, node_modules, npm cache, pip cache, go build cache) to reclaim disk space."
@@ -53,6 +55,10 @@ enum Commands {
         /// Optional path to scan recursively for project-level cache directories (target, node_modules, venv)
         #[arg(short, long)]
         path: Option<PathBuf>,
+
+        /// Directories or paths to exclude from scanning
+        #[arg(short, long, value_delimiter = ',')]
+        exclude: Vec<String>,
     },
     /// Clean developer caches and project build directories
     Clean {
@@ -111,6 +117,10 @@ enum Commands {
         /// Clean only Docker / Podman cache
         #[arg(long)]
         docker: bool,
+
+        /// Directories or paths to exclude from scanning (local project directories only)
+        #[arg(short, long, value_delimiter = ',')]
+        exclude: Vec<String>,
     },
     /// View history of cleanup operations and space reclaimed
     History,
@@ -120,10 +130,16 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
 
     match cli.command {
-        Commands::Scan { path } => {
+        Commands::Scan { path, exclude } => {
             if let Some(scan_path) = path {
-                run_project_scan(&scan_path)?;
+                run_project_scan(&scan_path, &exclude)?;
             } else {
+                if !exclude.is_empty() {
+                    println!(
+                        "{} Exclusion lists are not supported for global scans. Ignoring `--exclude`.",
+                        "Warning:".yellow()
+                    );
+                }
                 run_global_scan()?;
             }
         }
@@ -142,10 +158,12 @@ fn main() -> Result<()> {
             gradle,
             maven,
             docker,
+            exclude,
         } => {
             let cutoff = if let Some(ref ot) = older_than {
-                let duration = parse_duration(ot)
-                    .ok_or_else(|| anyhow::anyhow!("Invalid duration format (e.g., 7d, 30d, 12h)"))?;
+                let duration = parse_duration(ot).ok_or_else(|| {
+                    anyhow::anyhow!("Invalid duration format (e.g., 7d, 30d, 12h)")
+                })?;
                 let cutoff_time = SystemTime::now() - duration;
                 Some(cutoff_time)
             } else {
@@ -159,21 +177,16 @@ fn main() -> Result<()> {
                         "Warning:".yellow()
                     );
                 }
-                run_project_clean(&clean_path, dry_run, yes)?;
+                run_project_clean(&clean_path, &exclude, dry_run, yes)?;
             } else {
+                if !exclude.is_empty() {
+                    println!(
+                        "{} Exclusion lists are not supported for global cleanup. Ignoring `--exclude`.",
+                        "Warning:".yellow()
+                    );
+                }
                 run_global_clean(
-                    dry_run,
-                    yes,
-                    cutoff,
-                    cargo,
-                    npm,
-                    bun,
-                    yarn,
-                    pnpm,
-                    pip,
-                    go,
-                    gradle,
-                    maven,
+                    dry_run, yes, cutoff, cargo, npm, bun, yarn, pnpm, pip, go, gradle, maven,
                     docker,
                 )?;
             }
@@ -200,7 +213,12 @@ fn run_global_scan() -> Result<()> {
         })
         .collect();
 
-    println!("\n{}", "DUSTOFF - Global Developer Caches Scan Results".bold().cyan());
+    println!(
+        "\n{}",
+        "DUSTOFF - Global Developer Caches Scan Results"
+            .bold()
+            .cyan()
+    );
     println!("{}", "=".repeat(85).cyan());
     println!(
         "{:<28} {:<12} {:<12} {:<15} {:<15}",
@@ -244,29 +262,38 @@ fn run_global_scan() -> Result<()> {
         format_size(total_bytes).bold().yellow()
     );
 
-    println!("\nRun {} to clean these caches.", "dustoff clean".bold().cyan());
+    println!(
+        "\nRun {} to clean these caches.",
+        "dustoff clean".bold().cyan()
+    );
     Ok(())
 }
 
-fn run_project_scan(scan_path: &std::path::Path) -> Result<()> {
+fn run_project_scan(scan_path: &std::path::Path, exclude: &[String]) -> Result<()> {
     print_logo();
-    let scan_path_abs = std::fs::canonicalize(scan_path)
-        .unwrap_or_else(|_| scan_path.to_path_buf());
-    
+    let scan_path_abs =
+        std::fs::canonicalize(scan_path).unwrap_or_else(|_| scan_path.to_path_buf());
+
     println!(
         "{} project caches under: {}",
         "Scanning".cyan(),
         scan_path_abs.display().to_string().bold()
     );
 
-    let project_caches = scan_project_caches(&scan_path_abs);
+    let project_caches = scan_project_caches(&scan_path_abs, exclude);
 
     if project_caches.is_empty() {
-        println!("\n{}", "No local project caches (node_modules, target, venv) found.".green());
+        println!(
+            "\n{}",
+            "No local project caches (node_modules, target, venv) found.".green()
+        );
         return Ok(());
     }
 
-    println!("\n{}", "DUSTOFF - Local Project Caches Scan Results".bold().cyan());
+    println!(
+        "\n{}",
+        "DUSTOFF - Local Project Caches Scan Results".bold().cyan()
+    );
     println!("{}", "=".repeat(105).cyan());
     println!(
         "{:<15} {:<18} {:<12} {:<15} {:<40}",
@@ -305,7 +332,9 @@ fn run_project_scan(scan_path: &std::path::Path) -> Result<()> {
 
     println!(
         "\nRun {} to clean these directories.",
-        format!("dustoff clean --path {}", scan_path.display()).bold().cyan()
+        format!("dustoff clean --path {}", scan_path.display())
+            .bold()
+            .cyan()
     );
     Ok(())
 }
@@ -419,7 +448,10 @@ fn run_global_clean(
     );
 
     if !dry_run && !yes {
-        let prompt_msg = format!("Do you want to proceed with deleting {} of files?", format_size(total_bytes).bold().yellow());
+        let prompt_msg = format!(
+            "Do you want to proceed with deleting {} of files?",
+            format_size(total_bytes).bold().yellow()
+        );
         if !Confirm::with_theme(&ColorfulTheme::default())
             .with_prompt(prompt_msg)
             .default(false)
@@ -444,11 +476,7 @@ fn run_global_clean(
                     deleted_bytes += bytes;
                 }
                 Err(e) => {
-                    eprintln!(
-                        "  {} Failed to clean Docker: {}",
-                        "Error:".red(),
-                        e
-                    );
+                    eprintln!("  {} Failed to clean Docker: {}", "Error:".red(), e);
                 }
             }
         } else {
@@ -488,8 +516,13 @@ fn run_global_clean(
     }
 
     if !dry_run && total_bytes > 0 {
-        let timestamp = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC").to_string();
-        let targets = results.iter().map(|(spec, _, _)| spec.name.to_string()).collect();
+        let timestamp = chrono::Utc::now()
+            .format("%Y-%m-%d %H:%M:%S UTC")
+            .to_string();
+        let targets = results
+            .iter()
+            .map(|(spec, _, _)| spec.name.to_string())
+            .collect();
         let entry = history::HistoryEntry {
             timestamp,
             action_type: "Clean Global".to_string(),
@@ -501,16 +534,26 @@ fn run_global_clean(
     }
 
     if !dry_run {
-        println!("\n{}", "Cleanup complete! All selected caches have been cleaned.".green().bold());
+        println!(
+            "\n{}",
+            "Cleanup complete! All selected caches have been cleaned."
+                .green()
+                .bold()
+        );
     }
 
     Ok(())
 }
 
-fn run_project_clean(clean_path: &std::path::Path, dry_run: bool, yes: bool) -> Result<()> {
+fn run_project_clean(
+    clean_path: &std::path::Path,
+    exclude: &[String],
+    dry_run: bool,
+    yes: bool,
+) -> Result<()> {
     print_logo();
-    let clean_path_abs = std::fs::canonicalize(clean_path)
-        .unwrap_or_else(|_| clean_path.to_path_buf());
+    let clean_path_abs =
+        std::fs::canonicalize(clean_path).unwrap_or_else(|_| clean_path.to_path_buf());
 
     println!(
         "{} project caches under: {}",
@@ -518,10 +561,13 @@ fn run_project_clean(clean_path: &std::path::Path, dry_run: bool, yes: bool) -> 
         clean_path_abs.display().to_string().bold()
     );
 
-    let mut project_caches = scan_project_caches(&clean_path_abs);
+    let mut project_caches = scan_project_caches(&clean_path_abs, exclude);
 
     if project_caches.is_empty() {
-        println!("{}", "No local project caches (node_modules, target, venv) found.".green());
+        println!(
+            "{}",
+            "No local project caches (node_modules, target, venv) found.".green()
+        );
         return Ok(());
     }
 
@@ -577,7 +623,11 @@ fn run_project_clean(clean_path: &std::path::Path, dry_run: bool, yes: bool) -> 
     );
 
     if !dry_run && !yes {
-        let prompt_msg = format!("Do you want to proceed with deleting these {} project caches ({} files)?", project_caches.len(), total_files);
+        let prompt_msg = format!(
+            "Do you want to proceed with deleting these {} project caches ({} files)?",
+            project_caches.len(),
+            total_files
+        );
         if !Confirm::with_theme(&ColorfulTheme::default())
             .with_prompt(prompt_msg)
             .default(false)
@@ -616,7 +666,9 @@ fn run_project_clean(clean_path: &std::path::Path, dry_run: bool, yes: bool) -> 
     }
 
     if !dry_run && total_bytes > 0 {
-        let timestamp = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC").to_string();
+        let timestamp = chrono::Utc::now()
+            .format("%Y-%m-%d %H:%M:%S UTC")
+            .to_string();
         let targets = project_caches.iter().map(|c| c.name.clone()).collect();
         let entry = history::HistoryEntry {
             timestamp,
@@ -629,7 +681,12 @@ fn run_project_clean(clean_path: &std::path::Path, dry_run: bool, yes: bool) -> 
     }
 
     if !dry_run {
-        println!("\n{}", "Cleanup complete! All local project caches have been removed.".green().bold());
+        println!(
+            "\n{}",
+            "Cleanup complete! All local project caches have been removed."
+                .green()
+                .bold()
+        );
     }
 
     Ok(())

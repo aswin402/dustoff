@@ -1,9 +1,9 @@
-use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use home::home_dir;
 use std::fs::{remove_dir_all, remove_file, set_permissions};
 use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 use walkdir::WalkDir;
-use home::home_dir;
 
 #[derive(Debug, Clone)]
 pub struct CacheSpec {
@@ -43,9 +43,7 @@ pub fn get_cache_specs() -> Vec<CacheSpec> {
     });
 
     // 2. Node.js / npm Cache
-    let npm_paths = vec![
-        resolve_path("~/.npm/_cacache"),
-    ];
+    let npm_paths = vec![resolve_path("~/.npm/_cacache")];
     specs.push(CacheSpec {
         name: "npm",
         label: "Node.js / npm Cache",
@@ -54,9 +52,7 @@ pub fn get_cache_specs() -> Vec<CacheSpec> {
     });
 
     // 3. Bun Cache
-    let bun_paths = vec![
-        resolve_path("~/.bun/install/cache"),
-    ];
+    let bun_paths = vec![resolve_path("~/.bun/install/cache")];
     specs.push(CacheSpec {
         name: "bun",
         label: "Bun Cache",
@@ -89,9 +85,7 @@ pub fn get_cache_specs() -> Vec<CacheSpec> {
     });
 
     // 6. Python / pip Cache
-    let pip_paths = vec![
-        resolve_path("~/.cache/pip"),
-    ];
+    let pip_paths = vec![resolve_path("~/.cache/pip")];
     specs.push(CacheSpec {
         name: "pip",
         label: "Python / pip Cache",
@@ -112,9 +106,7 @@ pub fn get_cache_specs() -> Vec<CacheSpec> {
     });
 
     // 8. Gradle Cache
-    let gradle_paths = vec![
-        resolve_path("~/.gradle/caches"),
-    ];
+    let gradle_paths = vec![resolve_path("~/.gradle/caches")];
     specs.push(CacheSpec {
         name: "gradle",
         label: "Gradle Cache",
@@ -123,9 +115,7 @@ pub fn get_cache_specs() -> Vec<CacheSpec> {
     });
 
     // 9. Maven Cache (Local Repository)
-    let maven_paths = vec![
-        resolve_path("~/.m2/repository"),
-    ];
+    let maven_paths = vec![resolve_path("~/.m2/repository")];
     specs.push(CacheSpec {
         name: "maven",
         label: "Maven Repository",
@@ -142,11 +132,12 @@ pub fn get_cache_specs() -> Vec<CacheSpec> {
     let global_config = crate::config::load_global_config();
     if let Some(custom_caches) = global_config.global_caches {
         for custom in custom_caches {
-            let paths: Vec<PathBuf> = custom.paths
+            let paths: Vec<PathBuf> = custom
+                .paths
                 .iter()
                 .filter_map(|p| resolve_path(p))
                 .collect();
-            
+
             let name = Box::leak(custom.name.into_boxed_str());
             let label = Box::leak(custom.label.into_boxed_str());
             let description = Box::leak(custom.description.into_boxed_str());
@@ -238,7 +229,11 @@ pub fn remove_dir_all_force(path: &Path) -> std::io::Result<()> {
 
 /// Cleans files in a cache path, obeying the cutoff time and dry_run flag.
 /// Returns (files_deleted, bytes_deleted).
-pub fn clean_cache_path(path: &Path, cutoff: Option<SystemTime>, dry_run: bool) -> std::io::Result<(u64, u64)> {
+pub fn clean_cache_path(
+    path: &Path,
+    cutoff: Option<SystemTime>,
+    dry_run: bool,
+) -> std::io::Result<(u64, u64)> {
     if !path.exists() {
         return Ok((0, 0));
     }
@@ -374,7 +369,12 @@ pub fn get_docker_stats() -> (u64, u64) {
 
     // Check docker first
     let output = Command::new("docker")
-        .args(&["system", "df", "--format", "{{.Type}}\t{{.Reclaimable}}\t{{.TotalCount}}"])
+        .args(&[
+            "system",
+            "df",
+            "--format",
+            "{{.Type}}\t{{.Reclaimable}}\t{{.TotalCount}}",
+        ])
         .output();
 
     if let Ok(out) = output {
@@ -387,7 +387,12 @@ pub fn get_docker_stats() -> (u64, u64) {
 
     // Try podman fallback
     let output = Command::new("podman")
-        .args(&["system", "df", "--format", "{{.Type}}\t{{.Reclaimable}}\t{{.TotalCount}}"])
+        .args(&[
+            "system",
+            "df",
+            "--format",
+            "{{.Type}}\t{{.Reclaimable}}\t{{.TotalCount}}",
+        ])
         .output();
 
     if let Ok(out) = output {
@@ -414,9 +419,7 @@ pub fn clean_docker_cache(dry_run: bool) -> std::io::Result<(u64, u64)> {
     use std::process::Command;
 
     // Check if docker CLI is available and functional
-    let docker_check = Command::new("docker")
-        .args(&["system", "df"])
-        .output();
+    let docker_check = Command::new("docker").args(&["system", "df"]).output();
 
     let is_docker = match docker_check {
         Ok(out) => out.status.success(),
@@ -432,10 +435,8 @@ pub fn clean_docker_cache(dry_run: bool) -> std::io::Result<(u64, u64)> {
             .output();
     } else {
         // Fallback or verify podman
-        let podman_check = Command::new("podman")
-            .args(&["system", "df"])
-            .output();
-        
+        let podman_check = Command::new("podman").args(&["system", "df"]).output();
+
         let is_podman = match podman_check {
             Ok(out) => out.status.success(),
             Err(_) => false,
@@ -463,4 +464,3 @@ mod tests {
         assert_eq!(bytes, 19897425853);
     }
 }
-

@@ -44,7 +44,7 @@ pub struct CacheSpec {
 
 ### 2. Workspace Scanning Engine (`src/project_scan.rs`)
 Scanning a large local workspace folder like `~/projects` is typically an I/O bottleneck. `dustoff` optimizes this in two stages:
-1. **Pruned Recursive Walk**: Walking directories recursively using `WalkDir` is filtered by a pruning closure. If the scanner encounters a version control directory (`.git`, `.hg`) or cache directory (`target`, `node_modules`, `.venv`), it adds it to a match list and returns `false`, telling `WalkDir` not to walk inside that folder. This prevents wasting hours iterating millions of dependency sub-files.
+1. **Pruned Recursive Walk & Exclusions**: Walking directories recursively using `WalkDir` is filtered by a pruning closure. If the scanner encounters a version control directory (`.git`, `.hg`), a cache directory (`target`, `node_modules`, `.venv`), or any directory matching the user-specified exclusion list (by exact folder name, relative path, or absolute path), it prunes it (returns `false`), telling `WalkDir` not to traverse inside. This avoids wasting hours iterating millions of dependency sub-files or scanning excluded projects.
 2. **Parallel Size Computation**: Once the cache paths are collected, `dustoff` uses `rayon` (`into_par_iter()`) to compute the file count and total size of each matched folder concurrently on separate threads.
 
 ### 3. Argument Parsing & UI layer (`src/main.rs`)

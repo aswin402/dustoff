@@ -1,8 +1,8 @@
-use serde::{Serialize, Deserialize};
+use home::home_dir;
+use serde::{Deserialize, Serialize};
 use std::fs::{create_dir_all, File};
 use std::io::{Read, Write};
 use std::path::PathBuf;
-use home::home_dir;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct HistoryEntry {
@@ -43,8 +43,9 @@ pub fn load_history() -> HistoryLog {
 }
 
 pub fn save_history(log: &HistoryLog) -> std::io::Result<()> {
-    let path = get_history_path()
-        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "Home directory not found"))?;
+    let path = get_history_path().ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::NotFound, "Home directory not found")
+    })?;
     if let Some(parent) = path.parent() {
         create_dir_all(parent)?;
     }

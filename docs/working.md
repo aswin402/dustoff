@@ -24,8 +24,8 @@ sequenceDiagram
         Engine->>CLI: Return file count and byte sizes
         CLI->>User: Display global scan results table
     else Local Path Scan
-        CLI->>Engine: scan_project_caches(path)
-        Engine->>FS: WalkDir with pruning (skip .git, target, node_modules child recursion)
+        CLI->>Engine: scan_project_caches(path, exclude)
+        Engine->>FS: WalkDir with pruning (skip .git, target, node_modules child recursion, and exclude lists)
         Engine->>Engine: par_iter() to compute size of found cache dirs concurrently
         Engine->>CLI: Return ProjectCache list
         CLI->>User: Display local scan results table

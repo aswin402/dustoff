@@ -61,7 +61,7 @@ pub fn parse_size(s: &str) -> Option<u64> {
     let suffix_start = s.chars().position(|c| c.is_alphabetic())?;
     let (num_str, suffix) = s.split_at(suffix_start);
     let num: f64 = num_str.trim().parse().ok()?;
-    
+
     let multiplier = match suffix {
         "tb" | "t" => 1024.0 * 1024.0 * 1024.0 * 1024.0,
         "gb" | "g" => 1024.0 * 1024.0 * 1024.0,
@@ -88,4 +88,3 @@ mod tests {
         assert_eq!(parse_size("invalid"), None);
     }
 }
-

@@ -1,8 +1,8 @@
-use serde::{Serialize, Deserialize};
+use home::home_dir;
+use serde::{Deserialize, Serialize};
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use home::home_dir;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct CustomCacheSpec {
