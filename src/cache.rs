@@ -7,10 +7,21 @@ use walkdir::WalkDir;
 
 #[derive(Debug, Clone)]
 pub struct CacheSpec {
-    pub name: &'static str,
-    pub label: &'static str,
-    pub description: &'static str,
+    pub name: String,
+    pub label: String,
+    pub description: String,
     pub paths: Vec<PathBuf>,
+}
+
+impl CacheSpec {
+    fn new(name: &str, label: &str, description: &str, paths: Vec<PathBuf>) -> Self {
+        Self {
+            name: name.to_string(),
+            label: label.to_string(),
+            description: description.to_string(),
+            paths,
+        }
+    }
 }
 
 /// Helper to resolve a tilde path (~/...) to absolute path in home directory.
@@ -19,10 +30,39 @@ fn resolve_path(relative_path: &str) -> Option<PathBuf> {
     if relative_path == "~" {
         return Some(home);
     }
-    if relative_path.starts_with("~/") {
-        return Some(home.join(&relative_path[2..]));
+    if let Some(stripped) = relative_path.strip_prefix("~/") {
+        return Some(home.join(stripped));
     }
     Some(PathBuf::from(relative_path))
+}
+
+fn env_path(var: &str) -> Option<PathBuf> {
+    std::env::var_os(var)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+}
+
+fn path_from_env_or_default(
+    env_base: Option<PathBuf>,
+    default_path: &str,
+    suffix: &[&str],
+) -> Option<PathBuf> {
+    if let Some(mut path) = env_base {
+        for component in suffix {
+            path.push(component);
+        }
+        return Some(path);
+    }
+    resolve_path(default_path)
+}
+
+#[cfg(unix)]
+fn owner_writable_mode(current: u32, is_dir: bool) -> u32 {
+    if is_dir {
+        current | 0o700
+    } else {
+        current | 0o600
+    }
 }
 
 /// Returns the standard list of system-wide developer caches.
@@ -30,104 +70,129 @@ pub fn get_cache_specs() -> Vec<CacheSpec> {
     let mut specs = Vec::new();
 
     // 1. Rust / Cargo Cache
+    let cargo_home = env_path("CARGO_HOME");
     let cargo_paths = vec![
-        resolve_path("~/.cargo/registry/cache"),
-        resolve_path("~/.cargo/registry/src"),
-        resolve_path("~/.cargo/git/db"),
+        path_from_env_or_default(
+            cargo_home.clone(),
+            "~/.cargo/registry/cache",
+            &["registry", "cache"],
+        ),
+        path_from_env_or_default(
+            cargo_home.clone(),
+            "~/.cargo/registry/src",
+            &["registry", "src"],
+        ),
+        path_from_env_or_default(cargo_home, "~/.cargo/git/db", &["git", "db"]),
     ];
-    specs.push(CacheSpec {
-        name: "cargo",
-        label: "Rust / Cargo Cache",
-        description: "Cargo package registries cache, git databases, and extracted sources",
-        paths: cargo_paths.into_iter().filter_map(|p| p).collect(),
-    });
+    specs.push(CacheSpec::new(
+        "cargo",
+        "Rust / Cargo Cache",
+        "Cargo package registries cache, git databases, and extracted sources",
+        cargo_paths.into_iter().flatten().collect(),
+    ));
 
     // 2. Node.js / npm Cache
-    let npm_paths = vec![resolve_path("~/.npm/_cacache")];
-    specs.push(CacheSpec {
-        name: "npm",
-        label: "Node.js / npm Cache",
-        description: "Global npm package caching directory",
-        paths: npm_paths.into_iter().filter_map(|p| p).collect(),
-    });
+    let npm_paths = vec![path_from_env_or_default(
+        env_path("NPM_CONFIG_CACHE"),
+        "~/.npm/_cacache",
+        &[],
+    )];
+    specs.push(CacheSpec::new(
+        "npm",
+        "Node.js / npm Cache",
+        "Global npm package caching directory",
+        npm_paths.into_iter().flatten().collect(),
+    ));
 
     // 3. Bun Cache
-    let bun_paths = vec![resolve_path("~/.bun/install/cache")];
-    specs.push(CacheSpec {
-        name: "bun",
-        label: "Bun Cache",
-        description: "Bun's global install dependency cache",
-        paths: bun_paths.into_iter().filter_map(|p| p).collect(),
-    });
+    let bun_paths = vec![path_from_env_or_default(
+        env_path("BUN_INSTALL"),
+        "~/.bun/install/cache",
+        &["install", "cache"],
+    )];
+    specs.push(CacheSpec::new(
+        "bun",
+        "Bun Cache",
+        "Bun's global install dependency cache",
+        bun_paths.into_iter().flatten().collect(),
+    ));
 
     // 4. Yarn Cache
     let yarn_paths = vec![
-        resolve_path("~/.cache/yarn"),
+        path_from_env_or_default(env_path("YARN_CACHE_FOLDER"), "~/.cache/yarn", &[]),
         resolve_path("~/.yarn/berry/cache"),
     ];
-    specs.push(CacheSpec {
-        name: "yarn",
-        label: "Yarn Cache",
-        description: "Yarn v1 and modern Berry offline dependency caches",
-        paths: yarn_paths.into_iter().filter_map(|p| p).collect(),
-    });
+    specs.push(CacheSpec::new(
+        "yarn",
+        "Yarn Cache",
+        "Yarn v1 and modern Berry offline dependency caches",
+        yarn_paths.into_iter().flatten().collect(),
+    ));
 
     // 5. pnpm Cache
     let pnpm_paths = vec![
         resolve_path("~/.local/share/pnpm/store"),
         resolve_path("~/.pnpm-store"),
     ];
-    specs.push(CacheSpec {
-        name: "pnpm",
-        label: "pnpm Store",
-        description: "pnpm global content-addressable dependency store",
-        paths: pnpm_paths.into_iter().filter_map(|p| p).collect(),
-    });
+    specs.push(CacheSpec::new(
+        "pnpm",
+        "pnpm Store",
+        "pnpm global content-addressable dependency store",
+        pnpm_paths.into_iter().flatten().collect(),
+    ));
 
     // 6. Python / pip Cache
-    let pip_paths = vec![resolve_path("~/.cache/pip")];
-    specs.push(CacheSpec {
-        name: "pip",
-        label: "Python / pip Cache",
-        description: "Global pip HTTP and wheel cache",
-        paths: pip_paths.into_iter().filter_map(|p| p).collect(),
-    });
+    let pip_paths = vec![path_from_env_or_default(
+        env_path("PIP_CACHE_DIR"),
+        "~/.cache/pip",
+        &[],
+    )];
+    specs.push(CacheSpec::new(
+        "pip",
+        "Python / pip Cache",
+        "Global pip HTTP and wheel cache",
+        pip_paths.into_iter().flatten().collect(),
+    ));
 
     // 7. Go Cache
     let go_paths = vec![
-        resolve_path("~/.cache/go-build"),
-        resolve_path("~/go/pkg/mod"),
+        path_from_env_or_default(env_path("GOCACHE"), "~/.cache/go-build", &[]),
+        path_from_env_or_default(env_path("GOMODCACHE"), "~/go/pkg/mod", &[]),
     ];
-    specs.push(CacheSpec {
-        name: "go",
-        label: "Go Cache & Modules",
-        description: "Go build cache and read-only module package repository",
-        paths: go_paths.into_iter().filter_map(|p| p).collect(),
-    });
+    specs.push(CacheSpec::new(
+        "go",
+        "Go Cache & Modules",
+        "Go build cache and read-only module package repository",
+        go_paths.into_iter().flatten().collect(),
+    ));
 
     // 8. Gradle Cache
-    let gradle_paths = vec![resolve_path("~/.gradle/caches")];
-    specs.push(CacheSpec {
-        name: "gradle",
-        label: "Gradle Cache",
-        description: "Gradle wrapper distributions and dependency caches",
-        paths: gradle_paths.into_iter().filter_map(|p| p).collect(),
-    });
+    let gradle_paths = vec![path_from_env_or_default(
+        env_path("GRADLE_USER_HOME"),
+        "~/.gradle/caches",
+        &["caches"],
+    )];
+    specs.push(CacheSpec::new(
+        "gradle",
+        "Gradle Cache",
+        "Gradle wrapper distributions and dependency caches",
+        gradle_paths.into_iter().flatten().collect(),
+    ));
 
     // 9. Maven Cache (Local Repository)
     let maven_paths = vec![resolve_path("~/.m2/repository")];
-    specs.push(CacheSpec {
-        name: "maven",
-        label: "Maven Repository",
-        description: "Local Maven dependency artifact repository (~/.m2/repository)",
-        paths: maven_paths.into_iter().filter_map(|p| p).collect(),
-    });
-    specs.push(CacheSpec {
-        name: "docker",
-        label: "Docker / Podman Cache",
-        description: "Docker/Podman unused images, containers, volumes, and build caches",
-        paths: vec![],
-    });
+    specs.push(CacheSpec::new(
+        "maven",
+        "Maven Repository",
+        "Local Maven dependency artifact repository (~/.m2/repository)",
+        maven_paths.into_iter().flatten().collect(),
+    ));
+    specs.push(CacheSpec::new(
+        "docker",
+        "Docker / Podman Cache",
+        "Docker/Podman unused images, containers, volumes, and build caches",
+        vec![],
+    ));
 
     let global_config = crate::config::load_global_config();
     if let Some(custom_caches) = global_config.global_caches {
@@ -138,14 +203,10 @@ pub fn get_cache_specs() -> Vec<CacheSpec> {
                 .filter_map(|p| resolve_path(p))
                 .collect();
 
-            let name = Box::leak(custom.name.into_boxed_str());
-            let label = Box::leak(custom.label.into_boxed_str());
-            let description = Box::leak(custom.description.into_boxed_str());
-
             specs.push(CacheSpec {
-                name,
-                label,
-                description,
+                name: custom.name,
+                label: custom.label,
+                description: custom.description,
                 paths,
             });
         }
@@ -216,7 +277,7 @@ pub fn remove_dir_all_force(path: &Path) -> std::io::Result<()> {
             let mut perms = metadata.permissions();
             if perms.readonly() {
                 #[cfg(unix)]
-                perms.set_mode(0o777);
+                perms.set_mode(owner_writable_mode(perms.mode(), metadata.is_dir()));
                 #[cfg(not(unix))]
                 perms.set_readonly(false);
                 let _ = set_permissions(p, perms);
@@ -275,7 +336,7 @@ pub fn clean_cache_path(
                 let mut perms = metadata.permissions();
                 if perms.readonly() {
                     #[cfg(unix)]
-                    perms.set_mode(0o666);
+                    perms.set_mode(owner_writable_mode(perms.mode(), false));
                     #[cfg(not(unix))]
                     perms.set_readonly(false);
                     let _ = set_permissions(file_path, perms);
@@ -306,7 +367,7 @@ fn clean_empty_dirs(path: &Path) -> std::io::Result<()> {
             let mut perms = metadata.permissions();
             if perms.readonly() {
                 #[cfg(unix)]
-                perms.set_mode(0o777);
+                perms.set_mode(owner_writable_mode(perms.mode(), metadata.is_dir()));
                 #[cfg(not(unix))]
                 perms.set_readonly(false);
                 let _ = set_permissions(path, perms);
@@ -355,7 +416,7 @@ pub fn parse_docker_df_output(stdout: &str) -> (u64, u64) {
             if let Ok(count) = parts[2].trim().parse::<u64>() {
                 total_items += count;
             }
-        } else if parts.len() >= 1 {
+        } else if !parts.is_empty() {
             total_items += 1;
         }
     }
@@ -369,7 +430,7 @@ pub fn get_docker_stats() -> (u64, u64) {
 
     // Check docker first
     let output = Command::new("docker")
-        .args(&[
+        .args([
             "system",
             "df",
             "--format",
@@ -387,7 +448,7 @@ pub fn get_docker_stats() -> (u64, u64) {
 
     // Try podman fallback
     let output = Command::new("podman")
-        .args(&[
+        .args([
             "system",
             "df",
             "--format",
@@ -416,40 +477,48 @@ pub fn clean_docker_cache(dry_run: bool) -> std::io::Result<(u64, u64)> {
         return Ok((items, bytes));
     }
 
+    use std::io::{Error, ErrorKind};
     use std::process::Command;
 
-    // Check if docker CLI is available and functional
-    let docker_check = Command::new("docker").args(&["system", "df"]).output();
-
-    let is_docker = match docker_check {
-        Ok(out) => out.status.success(),
-        Err(_) => false,
-    };
+    let docker_check = Command::new("docker").args(["system", "df"]).output();
+    let is_docker = docker_check.as_ref().is_ok_and(|out| out.status.success());
 
     if is_docker {
-        let _ = Command::new("docker")
-            .args(&["system", "prune", "-f", "--volumes"])
-            .output();
-        let _ = Command::new("docker")
-            .args(&["builder", "prune", "-f"])
-            .output();
-    } else {
-        // Fallback or verify podman
-        let podman_check = Command::new("podman").args(&["system", "df"]).output();
-
-        let is_podman = match podman_check {
-            Ok(out) => out.status.success(),
-            Err(_) => false,
-        };
-
-        if is_podman {
-            let _ = Command::new("podman")
-                .args(&["system", "prune", "-f", "--volumes"])
-                .output();
-        }
+        run_prune_command("docker", &["system", "prune", "-f", "--volumes"])?;
+        run_prune_command("docker", &["builder", "prune", "-f"])?;
+        return Ok((items, bytes));
     }
 
-    Ok((items, bytes))
+    let podman_check = Command::new("podman").args(["system", "df"]).output();
+    let is_podman = podman_check.as_ref().is_ok_and(|out| out.status.success());
+
+    if is_podman {
+        run_prune_command("podman", &["system", "prune", "-f", "--volumes"])?;
+        return Ok((items, bytes));
+    }
+
+    Err(Error::new(
+        ErrorKind::NotFound,
+        "No working Docker or Podman runtime found",
+    ))
+}
+
+fn run_prune_command(program: &str, args: &[&str]) -> std::io::Result<()> {
+    use std::io::Error;
+    use std::process::Command;
+
+    let output = Command::new(program).args(args).output()?;
+    if output.status.success() {
+        return Ok(());
+    }
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    Err(Error::other(format!(
+        "{} {} failed: {}",
+        program,
+        args.join(" "),
+        stderr.trim()
+    )))
 }
 
 #[cfg(test)]
@@ -462,5 +531,29 @@ mod tests {
         let (items, bytes) = parse_docker_df_output(sample);
         assert_eq!(items, 62);
         assert_eq!(bytes, 19897425853);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_owner_writable_mode_does_not_open_world_permissions() {
+        assert_eq!(owner_writable_mode(0o444, false), 0o644);
+        assert_eq!(owner_writable_mode(0o555, true), 0o755);
+    }
+
+    #[test]
+    fn test_path_from_env_or_default_uses_env_base_with_suffix() {
+        let path = path_from_env_or_default(
+            Some(PathBuf::from("/tmp/cargo-home")),
+            "~/.cargo/registry/cache",
+            &["registry", "cache"],
+        )
+        .unwrap();
+        assert_eq!(path, PathBuf::from("/tmp/cargo-home/registry/cache"));
+    }
+
+    #[test]
+    fn test_path_from_env_or_default_falls_back_to_default() {
+        let path = path_from_env_or_default(None, "/tmp/default-cache", &[]).unwrap();
+        assert_eq!(path, PathBuf::from("/tmp/default-cache"));
     }
 }

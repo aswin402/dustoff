@@ -23,7 +23,7 @@ fn print_logo() {
     println!(
         "\n{} {} • {}",
         "🧹 dustoff".cyan().bold(),
-        "v0.1.6".magenta(),
+        format!("v{}", env!("CARGO_PKG_VERSION")).magenta(),
         "Sleek developer tool cache cleaner".dimmed()
     );
 }
@@ -33,11 +33,17 @@ fn print_header(action: &str, target: &str) {
     if target.is_empty() {
         println!("{} {}", "❯".cyan().bold(), action.bold());
     } else {
-        println!("{} {} {}", "❯".cyan().bold(), action.bold(), target.dimmed());
+        println!(
+            "{} {} {}",
+            "❯".cyan().bold(),
+            action.bold(),
+            target.dimmed()
+        );
     }
     println!();
 }
 
+#[allow(clippy::field_reassign_with_default)]
 fn get_custom_theme() -> ColorfulTheme {
     let mut theme = ColorfulTheme::default();
     theme.prompt_prefix = dialoguer::console::style("❯".to_string()).cyan().bold();
@@ -76,8 +82,8 @@ fn get_breakdown_bar(items: &[(&str, u64, &str)], total_bytes: u64, width: usize
         }
     } else {
         segments.sort_by_key(|&(_, bytes, _, _)| std::cmp::Reverse(bytes));
-        for i in 0..width {
-            segments[i].3 = 1;
+        for seg in segments.iter_mut().take(width) {
+            seg.3 = 1;
         }
         remaining_width = 0;
     }
@@ -85,10 +91,10 @@ fn get_breakdown_bar(items: &[(&str, u64, &str)], total_bytes: u64, width: usize
     if remaining_width > 0 {
         let total_active_bytes: u64 = segments.iter().map(|&(_, b, _, _)| b).sum();
         let mut allocated = 0;
-        for i in 0..segments.len() {
-            let share = segments[i].1 as f64 / total_active_bytes as f64;
+        for seg in &mut segments {
+            let share = seg.1 as f64 / total_active_bytes as f64;
             let extra = (share * remaining_width as f64).round() as usize;
-            segments[i].3 += extra;
+            seg.3 += extra;
             allocated += extra;
         }
 
@@ -153,7 +159,7 @@ fn get_cache_icon(name: &str) -> &'static str {
 #[derive(Parser)]
 #[command(
     name = "dustoff",
-    version = "0.1.6",
+    version,
     about = "Sleek and blazing fast developer tool cache cleaner for Linux",
     long_about = "dustoff is a fast, safe, and modern command-line utility written in Rust to help developers detect, inspect, and clean bloated caches and build outputs (e.g., target, node_modules, npm cache, pip cache, go build cache) to reclaim disk space."
 )]
@@ -383,7 +389,7 @@ fn run_global_scan() -> Result<()> {
     // Print breakdown bar
     let mut bar_items = Vec::new();
     for (spec, _, bytes) in &results {
-        let color = match spec.name {
+        let color = match spec.name.as_str() {
             "cargo" => "red",
             "npm" => "green",
             "bun" => "yellow",
@@ -396,16 +402,20 @@ fn run_global_scan() -> Result<()> {
             "docker" => "bright_cyan",
             _ => "white",
         };
-        bar_items.push((spec.label, *bytes, color));
+        bar_items.push((spec.label.as_str(), *bytes, color));
     }
-    
+
     println!("Reclaimable Space Breakdown:");
     let breakdown_bar = get_breakdown_bar(&bar_items, total_bytes, 50);
-    println!("{} {}\n", breakdown_bar, format_size(total_bytes).bold().yellow());
+    println!(
+        "{} {}\n",
+        breakdown_bar,
+        format_size(total_bytes).bold().yellow()
+    );
 
     for (spec, files, bytes) in &results {
-        let icon = get_cache_icon(spec.name);
-        
+        let icon = get_cache_icon(&spec.name);
+
         if *bytes > 0 {
             let share = if total_bytes > 0 {
                 (*bytes as f64 / total_bytes as f64 * 100.0).round() as usize
@@ -420,17 +430,9 @@ fn run_global_scan() -> Result<()> {
                 share,
                 utils::format_count(*files)
             );
-            println!(
-                "   └─ {}\n",
-                spec.description.dimmed()
-            );
+            println!("   └─ {}\n", spec.description.dimmed());
         } else {
-            println!(
-                "{} {}  •  {}",
-                icon,
-                spec.label.dimmed(),
-                "Clean".dimmed()
-            );
+            println!("{} {}  •  {}", icon, spec.label.dimmed(), "Clean".dimmed());
         }
     }
 
@@ -453,7 +455,10 @@ fn run_project_scan(scan_path: &std::path::Path, exclude: &[String]) -> Result<(
     let scan_path_abs =
         std::fs::canonicalize(scan_path).unwrap_or_else(|_| scan_path.to_path_buf());
 
-    print_header("Scanning project caches under:", &scan_path_abs.display().to_string());
+    print_header(
+        "Scanning project caches under:",
+        &scan_path_abs.display().to_string(),
+    );
 
     let project_caches = scan_project_caches(&scan_path_abs, exclude);
     let duration = start_time.elapsed();
@@ -479,7 +484,7 @@ fn run_project_scan(scan_path: &std::path::Path, exclude: &[String]) -> Result<(
     for cache in &project_caches {
         *type_sizes.entry(cache.project_type).or_insert(0) += cache.size_bytes;
     }
-    
+
     let mut bar_items = Vec::new();
     for (ptype, bytes) in &type_sizes {
         let color = match *ptype {
@@ -492,10 +497,14 @@ fn run_project_scan(scan_path: &std::path::Path, exclude: &[String]) -> Result<(
         bar_items.push((*ptype, *bytes, color));
     }
     bar_items.sort_by_key(|&(_, bytes, _)| std::cmp::Reverse(bytes));
-    
+
     println!("Reclaimable Space Breakdown:");
     let breakdown_bar = get_breakdown_bar(&bar_items, total_bytes, 50);
-    println!("{} {}\n", breakdown_bar, format_size(total_bytes).bold().yellow());
+    println!(
+        "{} {}\n",
+        breakdown_bar,
+        format_size(total_bytes).bold().yellow()
+    );
 
     // Print details of each project cache
     for cache in &project_caches {
@@ -530,10 +539,7 @@ fn run_project_scan(scan_path: &std::path::Path, exclude: &[String]) -> Result<(
             share,
             utils::format_count(cache.file_count)
         );
-        println!(
-            "   └─ {}\n",
-            display_path.dimmed()
-        );
+        println!("   └─ {}\n", display_path.dimmed());
     }
 
     println!(
@@ -552,6 +558,7 @@ fn run_project_scan(scan_path: &std::path::Path, exclude: &[String]) -> Result<(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_global_clean(
     dry_run: bool,
     yes: bool,
@@ -574,7 +581,7 @@ fn run_global_clean(
     // If specific flags are set, only retain those specs
     let has_filter = cargo || npm || bun || yarn || pnpm || pip || go || gradle || maven || docker;
     if has_filter {
-        specs.retain(|spec| match spec.name {
+        specs.retain(|spec| match spec.name.as_str() {
             "cargo" => cargo,
             "npm" => npm,
             "bun" => bun,
@@ -603,7 +610,7 @@ fn run_global_clean(
         let items: Vec<String> = results
             .iter()
             .map(|(spec, files, bytes)| {
-                let icon = get_cache_icon(spec.name);
+                let icon = get_cache_icon(&spec.name);
                 format!(
                     "{} {:<25} • size: {:>10} • files: {}",
                     icon,
@@ -681,6 +688,10 @@ fn run_global_clean(
 
     println!("\n{}", "Cleaning selected caches...".cyan());
 
+    let mut actual_files_cleaned = 0;
+    let mut actual_bytes_reclaimed = 0;
+    let mut actual_targets = Vec::new();
+
     for &(spec, _, _) in &results {
         println!("🧹 Cleaning {}...", spec.label.cyan());
         let mut deleted_files = 0;
@@ -727,22 +738,24 @@ fn run_global_clean(
                 deleted_files,
                 format_size(deleted_bytes).green()
             );
+            actual_files_cleaned += deleted_files;
+            actual_bytes_reclaimed += deleted_bytes;
+            if deleted_files > 0 || deleted_bytes > 0 {
+                actual_targets.push(spec.name.to_string());
+            }
         }
     }
 
-    if !dry_run && total_bytes > 0 {
+    if !dry_run && actual_bytes_reclaimed > 0 {
         let timestamp = chrono::Utc::now()
             .format("%Y-%m-%d %H:%M:%S UTC")
             .to_string();
-        let targets = results
-            .iter()
-            .map(|(spec, _, _)| spec.name.to_string())
-            .collect();
+        let targets = actual_targets;
         let entry = history::HistoryEntry {
             timestamp,
             action_type: "Clean Global".to_string(),
-            bytes_reclaimed: total_bytes,
-            files_cleaned: total_files,
+            bytes_reclaimed: actual_bytes_reclaimed,
+            files_cleaned: actual_files_cleaned,
             targets,
         };
         history::append_history_entry(entry);
@@ -771,7 +784,10 @@ fn run_project_clean(
     let clean_path_abs =
         std::fs::canonicalize(clean_path).unwrap_or_else(|_| clean_path.to_path_buf());
 
-    print_header("Cleaning project caches under:", &clean_path_abs.display().to_string());
+    print_header(
+        "Cleaning project caches under:",
+        &clean_path_abs.display().to_string(),
+    );
 
     let mut project_caches = scan_project_caches(&clean_path_abs, exclude);
 
@@ -796,7 +812,7 @@ fn run_project_clean(
                     "Custom" => "⚙️ ",
                     _ => "📂",
                 };
-                
+
                 let display_path = if let Ok(rel) = cache.path.strip_prefix(&clean_path_abs) {
                     format!("./{}", rel.display())
                 } else {
@@ -869,6 +885,10 @@ fn run_project_clean(
 
     println!("\n{}", "Cleaning project directories...".cyan());
 
+    let mut actual_files_cleaned = 0;
+    let mut actual_bytes_reclaimed = 0;
+    let mut actual_targets = Vec::new();
+
     for cache in &project_caches {
         let display_path = if let Ok(rel) = cache.path.strip_prefix(&clean_path_abs) {
             format!("./{}", rel.display())
@@ -892,10 +912,10 @@ fn run_project_clean(
             );
             match remove_dir_all_force(&cache.path) {
                 Ok(_) => {
-                    println!(
-                        "  ✔ Deleted {}",
-                        cache.name.green()
-                    );
+                    println!("  ✔ Deleted {}", cache.name.green());
+                    actual_files_cleaned += cache.file_count;
+                    actual_bytes_reclaimed += cache.size_bytes;
+                    actual_targets.push(cache.name.clone());
                 }
                 Err(e) => {
                     eprintln!("  {} Failed to delete: {}", "Error:".red(), e);
@@ -904,16 +924,16 @@ fn run_project_clean(
         }
     }
 
-    if !dry_run && total_bytes > 0 {
+    if !dry_run && actual_bytes_reclaimed > 0 {
         let timestamp = chrono::Utc::now()
             .format("%Y-%m-%d %H:%M:%S UTC")
             .to_string();
-        let targets = project_caches.iter().map(|c| c.name.clone()).collect();
+        let targets = actual_targets;
         let entry = history::HistoryEntry {
             timestamp,
             action_type: "Clean Local".to_string(),
-            bytes_reclaimed: total_bytes,
-            files_cleaned: total_files,
+            bytes_reclaimed: actual_bytes_reclaimed,
+            files_cleaned: actual_files_cleaned,
             targets,
         };
         history::append_history_entry(entry);
@@ -940,7 +960,7 @@ fn run_history() -> Result<()> {
         return Ok(());
     }
 
-    println!("\n{} {}", "🧹", "Cleanup History Log".bold().cyan());
+    println!("\n🧹 {}", "Cleanup History Log".bold().cyan());
     println!("{}", "─".repeat(50).dimmed());
 
     let mut total_runs = 0;
@@ -949,7 +969,7 @@ fn run_history() -> Result<()> {
 
     for entry in &log.entries {
         let targets_str = entry.targets.join(", ");
-        
+
         println!(
             "{} {}  •  {}",
             "●".cyan(),
@@ -962,11 +982,7 @@ fn run_history() -> Result<()> {
             utils::format_count(entry.files_cleaned),
             format_size(entry.bytes_reclaimed).yellow().bold()
         );
-        println!(
-            "   {} {}\n",
-            "Targets:  ".dimmed(),
-            targets_str.dimmed()
-        );
+        println!("   {} {}\n", "Targets:  ".dimmed(), targets_str.dimmed());
 
         total_runs += 1;
         total_files += entry.files_cleaned;

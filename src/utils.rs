@@ -48,7 +48,8 @@ pub fn parse_duration(s: &str) -> Option<Duration> {
         _ => return None,
     };
 
-    Some(Duration::from_secs(num * seconds_per_unit))
+    let seconds = num.checked_mul(seconds_per_unit)?;
+    Some(Duration::from_secs(seconds))
 }
 
 /// Parses a size string (e.g. "2.096GB (24%)", "35.76MB") into bytes count.
@@ -80,7 +81,7 @@ pub fn format_count(count: u64) -> String {
     let mut result = String::new();
     let len = bytes.len();
     for (i, &byte) in bytes.iter().enumerate() {
-        if i > 0 && (len - i) % 3 == 0 {
+        if i > 0 && (len - i).is_multiple_of(3) {
             result.push(',');
         }
         result.push(byte as char);
@@ -109,5 +110,10 @@ mod tests {
         assert_eq!(format_count(999), "999");
         assert_eq!(format_count(1000), "1,000");
         assert_eq!(format_count(1250350), "1,250,350");
+    }
+
+    #[test]
+    fn test_parse_duration_rejects_overflow() {
+        assert_eq!(parse_duration("18446744073709551615d"), None);
     }
 }

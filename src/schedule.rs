@@ -1,6 +1,8 @@
 use anyhow::{anyhow, Result};
 use colored::Colorize;
+use std::fs;
 use std::io::Write as IoWrite;
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,7 +18,95 @@ fn get_exe_path() -> String {
         .unwrap_or_else(|_| "dustoff".to_string())
 }
 
+fn quote_shell_arg(arg: &str) -> String {
+    if !arg.is_empty()
+        && arg
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '_' | '-' | ':' | '='))
+    {
+        return arg.to_string();
+    }
+    format!("'{}'", arg.replace('\'', "'\\''"))
+}
+
+fn format_cron_command(cron: &str, exe_path: &str, args: &str) -> String {
+    let exe = quote_shell_arg(exe_path);
+    let args = args.trim();
+    if args.is_empty() {
+        format!("{} {}", cron, exe)
+    } else {
+        format!("{} {} {}", cron, exe, args)
+    }
+}
+
+fn split_leading_fields(input: &str, count: usize) -> Option<(String, String)> {
+    let mut fields = Vec::with_capacity(count);
+    let mut rest = input.trim_start();
+
+    for _ in 0..count {
+        if rest.is_empty() {
+            return None;
+        }
+        let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+        fields.push(rest[..end].to_string());
+        rest = rest[end..].trim_start();
+    }
+
+    Some((fields.join(" "), rest.to_string()))
+}
+
+fn split_command_args(command: &str) -> Option<String> {
+    let command = command.trim_start();
+    if command.is_empty() {
+        return None;
+    }
+
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut escaped = false;
+
+    for (idx, ch) in command.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match ch {
+            '\\' if !in_single => escaped = true,
+            '\'' if !in_double => in_single = !in_single,
+            '"' if !in_single => in_double = !in_double,
+            c if c.is_whitespace() && !in_single && !in_double => {
+                return Some(command[idx..].trim_start().to_string());
+            }
+            _ => {}
+        }
+    }
+
+    if in_single || in_double {
+        None
+    } else {
+        Some(String::new())
+    }
+}
+
+fn crontab_file_override() -> Option<PathBuf> {
+    std::env::var_os("DUSTOFF_CRONTAB_FILE")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+}
+
 pub fn read_crontab() -> Result<String> {
+    if let Some(path) = crontab_file_override() {
+        return match fs::read_to_string(&path) {
+            Ok(content) => Ok(content),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+            Err(err) => Err(anyhow!(
+                "Failed to read crontab override {}: {}",
+                path.display(),
+                err
+            )),
+        };
+    }
+
     let output = Command::new("crontab").arg("-l").output();
 
     match output {
@@ -37,6 +127,26 @@ pub fn read_crontab() -> Result<String> {
 }
 
 pub fn write_crontab(content: &str) -> Result<()> {
+    if let Some(path) = crontab_file_override() {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|err| {
+                anyhow!(
+                    "Failed to create crontab override directory {}: {}",
+                    parent.display(),
+                    err
+                )
+            })?;
+        }
+        fs::write(&path, content).map_err(|err| {
+            anyhow!(
+                "Failed to write crontab override {}: {}",
+                path.display(),
+                err
+            )
+        })?;
+        return Ok(());
+    }
+
     let mut child = Command::new("crontab")
         .arg("-")
         .stdin(Stdio::piped())
@@ -91,10 +201,7 @@ pub fn run_schedule_add(name: &str, cron: &str, args: &str) -> Result<()> {
     };
     let updated = update_crontab_string(&current, &job);
     write_crontab(&updated)?;
-    println!(
-        "  ✔ Successfully scheduled task '{}'.",
-        name.cyan().bold()
-    );
+    println!("  ✔ Successfully scheduled task '{}'.", name.cyan().bold());
     Ok(())
 }
 
@@ -127,27 +234,15 @@ pub fn run_schedule_list() -> Result<()> {
         return Ok(());
     }
 
-    println!("\n{} {}", "⏰", "Scheduled Cleanup Tasks".bold().cyan());
+    println!("\n⏰ {}", "Scheduled Cleanup Tasks".bold().cyan());
     println!("{}", "─".repeat(50).dimmed());
 
     for job in jobs {
-        println!(
-            "{} {}",
-            "●".cyan(),
-            job.name.bold().green()
-        );
-        println!(
-            "   {}  {}",
-            "schedule: ".dimmed(),
-            job.cron.yellow()
-        );
-        println!(
-            "   {}  {}\n",
-            "arguments:".dimmed(),
-            job.args.dimmed()
-        );
+        println!("{} {}", "●".cyan(), job.name.bold().green());
+        println!("   {}  {}", "schedule: ".dimmed(), job.cron.yellow());
+        println!("   {}  {}\n", "arguments:".dimmed(), job.args.dimmed());
     }
-    
+
     println!("{}", "─".repeat(50).dimmed());
     Ok(())
 }
@@ -168,16 +263,14 @@ pub fn parse_crontab_string(content: &str) -> Vec<ScheduledJob> {
                 let name = name.to_string();
                 if i + 1 < lines.len() {
                     let cmd_line = lines[i + 1].trim();
-                    let tokens: Vec<&str> = cmd_line.split_whitespace().collect();
-                    if tokens.len() >= 2 {
-                        let is_special = tokens[0].starts_with('@');
-                        if is_special {
-                            let cron = tokens[0].to_string();
-                            let args = tokens[2..].join(" ");
-                            jobs.push(ScheduledJob { name, cron, args });
-                        } else if tokens.len() >= 6 {
-                            let cron = tokens[0..5].join(" ");
-                            let args = tokens[6..].join(" ");
+                    let parsed = if cmd_line.starts_with('@') {
+                        split_leading_fields(cmd_line, 1)
+                    } else {
+                        split_leading_fields(cmd_line, 5)
+                    };
+
+                    if let Some((cron, command)) = parsed {
+                        if let Some(args) = split_command_args(&command) {
                             jobs.push(ScheduledJob { name, cron, args });
                         }
                     }
@@ -194,9 +287,12 @@ pub fn update_crontab_string(content: &str, job: &ScheduledJob) -> String {
     let exe_path = get_exe_path();
     let start_marker = format!("# >>> DUSTOFF START: {} >>>", job.name);
     let end_marker = format!("# <<< DUSTOFF END: {} <<<", job.name);
+    let command = format_cron_command(&job.cron, &exe_path, &job.args);
     let new_block = format!(
-        "{}\n{} {} {}\n{}",
-        start_marker, job.cron, exe_path, job.args, end_marker
+        "{}
+{}
+{}",
+        start_marker, command, end_marker
     );
 
     let lines: Vec<&str> = content.lines().collect();
@@ -365,5 +461,24 @@ mod tests {
         assert_eq!(jobs[0].name, "boot_clean");
         assert_eq!(jobs[0].cron, "@reboot");
         assert_eq!(jobs[0].args, "clean -y --older-than 7d");
+    }
+
+    #[test]
+    fn test_parse_crontab_preserves_quoted_arguments() {
+        let sample = r#"
+# >>> DUSTOFF START: spaced >>>
+0 2 * * * '/opt/my tools/dustoff' clean -y --path '/tmp/my project'
+# <<< DUSTOFF END: spaced <<<
+"#;
+        let jobs = parse_crontab_string(sample);
+        assert_eq!(jobs.len(), 1);
+        assert_eq!(jobs[0].cron, "0 2 * * *");
+        assert_eq!(jobs[0].args, "clean -y --path '/tmp/my project'");
+    }
+
+    #[test]
+    fn test_format_cron_command_quotes_executable_path() {
+        let line = format_cron_command("0 2 * * *", "/opt/my tools/dustoff", "clean -y");
+        assert_eq!(line, "0 2 * * * '/opt/my tools/dustoff' clean -y");
     }
 }

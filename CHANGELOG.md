@@ -2,6 +2,31 @@
 
 All notable changes to the `dustoff` project will be documented in this file.
 
+## [0.2.0] - 2026-07-08
+
+### Added
+- **Expanded Local Cache Detection**: Added conservative detection for `.next`, `.turbo`, `.parcel-cache`, `coverage`, `dist`, `build`, and `out` under recognized project roots.
+- **Environment-Aware Global Cache Paths**: Added support for common tool environment overrides including `CARGO_HOME`, `NPM_CONFIG_CACHE`, `BUN_INSTALL`, `YARN_CACHE_FOLDER`, `PIP_CACHE_DIR`, `GOCACHE`, `GOMODCACHE`, and `GRADLE_USER_HOME`.
+- **Config Validation**: Added validation for custom global caches and local `.dustoff.toml` clean directory entries, rejecting duplicates, reserved names, empty fields, and unsafe path-like local entries.
+- **CLI Integration Coverage**: Added end-to-end tests for scanning, dry-run cleanup, actual local cleanup, history output, malformed config warnings, and schedule add/list/remove flows.
+- **Safe Schedule Test Backend**: Added `DUSTOFF_CRONTAB_FILE` override for testing schedule commands without touching the user crontab.
+- **Project Metadata**: Added `Cargo.lock`, `LICENSE`, and improved `.gitignore` handling for a binary crate.
+
+### Changed
+- **Safer Cleanup Accounting**: Cleanup history now records actual successful deletions instead of pre-clean estimates.
+- **Safer Permission Unlocking**: Replaced broad `0o777` / `0o666` permission changes with owner-only write permission expansion before deletion.
+- **Owned Cache Specs**: Refactored `CacheSpec` to own string fields, removing leaked custom config strings.
+- **Version Display**: CLI and local install/update scripts now derive the displayed version from Cargo metadata instead of duplicating literals.
+- **Cron Serialization**: Schedule commands now quote executable paths and preserve quoted argument tails when parsing managed cron entries.
+
+### Fixed
+- Fixed `cargo test` failing under a parent workspace by making this crate an independent workspace.
+- Fixed Docker/Podman cleanup reporting success even when prune commands failed.
+- Fixed duration parsing overflow for very large `--older-than` inputs.
+- Fixed silent malformed config fallback by surfacing warnings before using safe defaults.
+
+---
+
 ## [0.1.6] - 2026-06-23
 
 ### Added

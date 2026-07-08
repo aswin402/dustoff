@@ -1,8 +1,7 @@
 # Rust build artifacts
-target/
+/target/
 
-# Cargo lockfile
-Cargo.lock
+# Keep Cargo.lock committed for this binary crate.
 
 # IDE settings
 .vscode/

@@ -19,6 +19,49 @@ struct FoundPath {
     name: String,
 }
 
+fn is_node_project(path: &Path) -> bool {
+    path.join("package.json").exists()
+}
+
+fn is_rust_project(path: &Path) -> bool {
+    path.join("Cargo.toml").exists()
+}
+
+fn is_python_project(path: &Path) -> bool {
+    path.join("requirements.txt").exists()
+        || path.join("pyproject.toml").exists()
+        || path.join("setup.py").exists()
+        || path.join("Pipfile").exists()
+}
+
+fn is_java_project(path: &Path) -> bool {
+    path.join("pom.xml").exists()
+        || path.join("build.gradle").exists()
+        || path.join("settings.gradle").exists()
+}
+
+fn project_type_for_root(path: &Path) -> Option<&'static str> {
+    if is_node_project(path) {
+        Some("Node.js")
+    } else if is_rust_project(path) {
+        Some("Rust")
+    } else if is_python_project(path) {
+        Some("Python")
+    } else if is_java_project(path) {
+        Some("Java/Kotlin")
+    } else {
+        None
+    }
+}
+
+fn is_frontend_cache_dir(name: &str) -> bool {
+    matches!(name, ".next" | ".turbo" | ".parcel-cache" | "coverage")
+}
+
+fn is_generic_build_output(name: &str) -> bool {
+    matches!(name, "dist" | "build" | "out")
+}
+
 /// Recursively scans a root directory for project-level cache and build directories.
 /// Uses WalkDir to prune traversal of known directories, and Rayon to compute sizes in parallel.
 pub fn scan_project_caches(root_path: &Path, exclude_dirs: &[String]) -> Vec<ProjectCache> {
@@ -63,21 +106,19 @@ pub fn scan_project_caches(root_path: &Path, exclude_dirs: &[String]) -> Vec<Pro
         let parent = path.parent().unwrap_or(path);
 
         // Check for Node.js node_modules
-        if file_name == "node_modules" {
-            if parent.join("package.json").exists() {
-                found_paths.lock().unwrap().push(FoundPath {
-                    path: path.to_path_buf(),
-                    project_type: "Node.js",
-                    name: "node_modules".to_string(),
-                });
-                return false; // Prune: do not walk inside node_modules
-            }
+        if file_name == "node_modules" && parent.join("package.json").exists() {
+            found_paths.lock().unwrap().push(FoundPath {
+                path: path.to_path_buf(),
+                project_type: "Node.js",
+                name: "node_modules".to_string(),
+            });
+            return false; // Prune: do not walk inside node_modules
         }
 
         // Check for Rust / Java build target
         if file_name == "target" {
-            let is_rust = parent.join("Cargo.toml").exists();
-            let is_java = parent.join("pom.xml").exists() || parent.join("build.gradle").exists();
+            let is_rust = is_rust_project(parent);
+            let is_java = is_java_project(parent);
             if is_rust || is_java {
                 found_paths.lock().unwrap().push(FoundPath {
                     path: path.to_path_buf(),
@@ -90,10 +131,7 @@ pub fn scan_project_caches(root_path: &Path, exclude_dirs: &[String]) -> Vec<Pro
 
         // Check for Python virtual environments
         if file_name == "venv" || file_name == ".venv" {
-            let is_python = parent.join("requirements.txt").exists()
-                || parent.join("pyproject.toml").exists()
-                || parent.join("setup.py").exists()
-                || parent.join("Pipfile").exists();
+            let is_python = is_python_project(parent);
             if is_python {
                 found_paths.lock().unwrap().push(FoundPath {
                     path: path.to_path_buf(),
@@ -133,6 +171,20 @@ pub fn scan_project_caches(root_path: &Path, exclude_dirs: &[String]) -> Vec<Pro
                     path: path.to_path_buf(),
                     project_type: "Java/Kotlin",
                     name: ".gradle".to_string(),
+                });
+                return false; // Prune
+            }
+        }
+
+        // Frontend and generic build outputs are only considered under recognized project roots.
+        if let Some(project_type) = project_type_for_root(parent) {
+            if (project_type == "Node.js" && is_frontend_cache_dir(file_name))
+                || is_generic_build_output(file_name)
+            {
+                found_paths.lock().unwrap().push(FoundPath {
+                    path: path.to_path_buf(),
+                    project_type,
+                    name: file_name.to_string(),
                 });
                 return false; // Prune
             }
@@ -225,6 +277,79 @@ mod tests {
         assert_eq!(tmp_cache.size_bytes, 19); // "dummy build content" is 19 bytes
 
         // Clean up
+        let _ = std::fs::remove_dir_all(&temp);
+    }
+
+    #[test]
+    fn test_scan_frontend_framework_caches() {
+        let temp = std::env::temp_dir().join("dustoff_test_frontend_caches");
+        let project = temp.join("web_app");
+        let next = project.join(".next");
+        let turbo = project.join(".turbo");
+        let parcel = project.join(".parcel-cache");
+        let coverage = project.join("coverage");
+
+        let _ = std::fs::remove_dir_all(&temp);
+        create_dir_all(&next).unwrap();
+        create_dir_all(&turbo).unwrap();
+        create_dir_all(&parcel).unwrap();
+        create_dir_all(&coverage).unwrap();
+        File::create(project.join("package.json")).unwrap();
+        File::create(next.join("build.bin")).unwrap();
+        File::create(turbo.join("cache.bin")).unwrap();
+        File::create(parcel.join("cache.bin")).unwrap();
+        File::create(coverage.join("lcov.info")).unwrap();
+
+        let caches = scan_project_caches(&project, &[]);
+        assert_eq!(caches.len(), 4);
+        assert!(caches.iter().any(|c| c.name == ".next"));
+        assert!(caches.iter().any(|c| c.name == ".turbo"));
+        assert!(caches.iter().any(|c| c.name == ".parcel-cache"));
+        assert!(caches.iter().any(|c| c.name == "coverage"));
+        assert!(caches.iter().all(|c| c.project_type == "Node.js"));
+
+        let _ = std::fs::remove_dir_all(&temp);
+    }
+
+    #[test]
+    fn test_scan_generic_build_outputs_under_project_markers() {
+        let temp = std::env::temp_dir().join("dustoff_test_generic_build_outputs");
+        let project = temp.join("node_app");
+        let dist = project.join("dist");
+        let build = project.join("build");
+        let out = project.join("out");
+
+        let _ = std::fs::remove_dir_all(&temp);
+        create_dir_all(&dist).unwrap();
+        create_dir_all(&build).unwrap();
+        create_dir_all(&out).unwrap();
+        File::create(project.join("package.json")).unwrap();
+        File::create(dist.join("bundle.js")).unwrap();
+        File::create(build.join("bundle.js")).unwrap();
+        File::create(out.join("bundle.js")).unwrap();
+
+        let caches = scan_project_caches(&project, &[]);
+        assert_eq!(caches.len(), 3);
+        assert!(caches.iter().any(|c| c.name == "dist"));
+        assert!(caches.iter().any(|c| c.name == "build"));
+        assert!(caches.iter().any(|c| c.name == "out"));
+
+        let _ = std::fs::remove_dir_all(&temp);
+    }
+
+    #[test]
+    fn test_generic_build_outputs_are_ignored_without_project_marker() {
+        let temp = std::env::temp_dir().join("dustoff_test_ignore_generic_outputs");
+        let folder = temp.join("random_folder");
+        let dist = folder.join("dist");
+
+        let _ = std::fs::remove_dir_all(&temp);
+        create_dir_all(&dist).unwrap();
+        File::create(dist.join("data.txt")).unwrap();
+
+        let caches = scan_project_caches(&folder, &[]);
+        assert!(caches.is_empty());
+
         let _ = std::fs::remove_dir_all(&temp);
     }
 
