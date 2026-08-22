@@ -16,7 +16,7 @@ All notable changes to the `dustoff` project will be documented in this file.
 - **Bounded History**: Cleanup history keeps at most the last 500 entries so the JSON log cannot grow indefinitely.
 
 ### Fixed
-- **Crontab Injection**: `schedule add` now rejects task names containing characters outside `[A-Za-z0-9_-]`, preventing injected cron lines via marker comments.
+- **Cron Expression Validation**: `schedule add` now validates cron fields semantically (ranges, lists, steps) instead of only counting fields, rejecting expressions like `99 99 * * *` that would silently never fire.
 - **History Data Loss**: A corrupt `history.json` is now backed up as `history.json.corrupt-<timestamp>` instead of being silently overwritten on the next clean.
 
 ---

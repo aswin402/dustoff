@@ -1,4 +1,4 @@
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, Context, Result};
 use colored::Colorize;
 use std::fs;
 use std::io::Write as IoWrite;
@@ -173,6 +173,76 @@ pub fn write_crontab(content: &str) -> Result<()> {
     }
 }
 
+/// Bounds for the five standard cron fields: minute, hour, day-of-month,
+/// month, day-of-week.
+const CRON_FIELD_BOUNDS: [(&str, u32, u32); 5] = [
+    ("minute", 0, 59),
+    ("hour", 0, 23),
+    ("day of month", 1, 31),
+    ("month", 1, 12),
+    ("day of week", 0, 7),
+];
+
+/// Validates one cron field value (a plain number) against its bounds.
+fn validate_cron_value(field_name: &str, value: &str, min: u32, max: u32) -> Result<()> {
+    let num: u32 = value
+        .parse()
+        .map_err(|_| anyhow!("Invalid number '{}' in cron {} field", value, field_name))?;
+    if !(min..=max).contains(&num) {
+        return Err(anyhow!(
+            "Cron {} value {} is out of range (expected {}-{})",
+            field_name,
+            num,
+            min,
+            max
+        ));
+    }
+    Ok(())
+}
+
+/// Validates a single cron field supporting `*`, lists (`a,b`), ranges
+/// (`a-b`), and steps (`*/n`, `a-b/n`, `a/n`).
+fn validate_cron_field(field_name: &str, field: &str, min: u32, max: u32) -> Result<()> {
+    for part in field.split(',') {
+        let (range_part, _step) = match part.split_once('/') {
+            Some((r, s)) => {
+                if s.is_empty() || !s.chars().all(|c| c.is_ascii_digit()) {
+                    return Err(anyhow!("Invalid step '{}' in cron {} field", s, field_name));
+                }
+                (r, s)
+            }
+            None => (part, ""),
+        };
+        if range_part == "*" || range_part.is_empty() {
+            continue;
+        }
+        match range_part.split_once('-') {
+            Some((lo, hi)) => {
+                validate_cron_value(field_name, lo, min, max)?;
+                validate_cron_value(field_name, hi, min, max)?;
+            }
+            None => validate_cron_value(field_name, range_part, min, max)?,
+        }
+    }
+    Ok(())
+}
+
+/// Validates a 5-field cron expression semantically (ranges, steps, lists).
+fn validate_cron_expression(cron: &str) -> Result<()> {
+    let fields: Vec<&str> = cron.split_whitespace().collect();
+    if fields.len() != 5 {
+        return Err(anyhow!(
+            "Cron expression must have exactly 5 fields (e.g., \"0 2 * * *\") or a special shortcut (e.g., \"@reboot\"), found {}",
+            fields.len()
+        ));
+    }
+    for ((field_name, min, max), field) in CRON_FIELD_BOUNDS.iter().zip(&fields) {
+        validate_cron_field(field_name, field, *min, *max)
+            .with_context(|| format!("Invalid cron expression '{}'", cron))?;
+    }
+    Ok(())
+}
+
 pub fn run_schedule_add(name: &str, cron: &str, args: &str) -> Result<()> {
     if name.is_empty()
         || !name
@@ -195,12 +265,9 @@ pub fn run_schedule_add(name: &str, cron: &str, args: &str) -> Result<()> {
             | "@midnight"
             | "@hourly"
     );
-    let fields = cron.split_whitespace().count();
-    if !is_special && fields != 5 {
-        return Err(anyhow!(
-            "Cron expression must have exactly 5 fields (e.g., \"0 2 * * *\") or a special shortcut (e.g., \"@reboot\"), found {}",
-            fields
-        ));
+
+    if !is_special {
+        validate_cron_expression(cron)?;
     }
 
     let current = read_crontab()?;
@@ -508,5 +575,54 @@ mod tests {
                 "unexpected error for {bad:?}: {err}"
             );
         }
+    }
+
+    #[test]
+    fn test_validate_cron_expression_accepts_valid_forms() {
+        for good in [
+            "0 0 * * 0",
+            "*/15 * * * *",
+            "30 4 1,15 * 1-5",
+            "5-10 * * * *",
+            "0 22 * * 1-5/2",
+            "59 23 31 12 7",
+        ] {
+            assert!(
+                validate_cron_expression(good).is_ok(),
+                "'{good}' should be valid"
+            );
+        }
+    }
+
+    #[test]
+    fn test_validate_cron_expression_rejects_out_of_range() {
+        let cases = [
+            ("99 99 * * *", "minute"),
+            ("0 25 * * *", "hour"),
+            ("* * 32 * *", "day of month"),
+            ("* * * 13 *", "month"),
+            ("60 * * * *", "minute"),
+        ];
+        for (bad, field) in cases {
+            let err = validate_cron_expression(bad)
+                .expect_err("out-of-range expression must be rejected");
+            let rendered = format!("{err:#}");
+            assert!(
+                rendered.contains(field),
+                "unexpected error for {bad:?}: {rendered}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_validate_cron_expression_rejects_garbage() {
+        for bad in ["a b c d e", "*/x * * * *", "1-2-3 * * * *", "* * * * */-1"] {
+            assert!(
+                validate_cron_expression(bad).is_err(),
+                "'{bad}' should be rejected"
+            );
+        }
+        // Wrong field count is still caught.
+        assert!(validate_cron_expression("0 2 * *").is_err());
     }
 }
