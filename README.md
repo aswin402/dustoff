@@ -21,7 +21,7 @@ Scaffolded using the `rust-cli` template in `onpkg`.
 - **VCS & Cache Pruning**: Uses highly optimized directory walks that prune version control folders (like `.git/`) and avoid recursing into cache directories themselves, delivering near-instant results.
 - **Exclusion Lists**: Supports `--exclude` or `-e` flags to specify folders, relative paths, or absolute paths to ignore during project scanning and cleaning (e.g. `--exclude build,dist`), saving scan times and preventing unintended deletions.
 - **Safety First**: Supports `--dry-run` to preview deletions and prompts for confirmation before removing files unless overridden with `--yes`.
-- **Time Cutoffs**: Supports deleting files older than a specific duration (e.g., `--older-than 7d` or `--older-than 30d`) for global caches.
+- **Time Cutoffs**: Supports deleting files older than a specific duration (e.g., `--older-than 7d` or `--older-than 30d`) for global caches. Docker/Podman pruning is skipped with a warning when a cutoff is active.
 - **Minimalist & Modern UI**: Replaced rigid tables with a clean visual feed showing colored segmented breakdown bars of space share, relative path locations, muted clean caches, and execution timing benchmarks.
 - **Force Removal**: Handles read-only caches gracefully (such as Go modules in `~/go/pkg/mod`) by force-unlocking permissions prior to deletion.
 
@@ -39,7 +39,7 @@ Scaffolded using the `rust-cli` template in `onpkg`.
 | Metric / Resource | Footprint Details |
 | --- | --- |
 | **RAM (Memory Usage)** | Extremely lightweight. Typically utilizes between **5 MB to 15 MB** of RAM during hot scans over 300,000+ files. |
-| **ROM / Disk Footprint** | Compiled release binary size is **~1.5 MB**. Zero system installations are required. Active runs save metadata in a small local JSON history file (`~/.local/share/dustoff/history.json`), consuming only a few Kilobytes. |
+| **ROM / Disk Footprint** | Compiled release binary size is **~1.5 MB**. Zero system installations are required. Active runs save metadata in a small local JSON history file (`$XDG_DATA_HOME/dustoff/history.json`, default `~/.local/share/dustoff/history.json`), consuming only a few Kilobytes. |
 | **Processor (CPU)** | Runs on single-core to high-thread architectures. Scales linearly based on thread pool capacity. Work-stealing scheduling ensures negligible idle processor load. |
 | **Execution Speed** | **Blazing Fast.** Global cache scanning of multiple package managers finishes in **~600ms**. Recursive scanning across large workspaces (e.g., **29.44 GB** of data across hundreds of projects) takes **~1.2 seconds**. |
 
@@ -99,6 +99,11 @@ dustoff clean
 Clean only Cargo, npm, and Docker caches:
 ```bash
 dustoff clean --cargo --npm --docker
+```
+
+Docker/Podman cleanup prunes unused images, stopped containers, and build cache. Unused **data volumes are only removed when you explicitly pass `--docker-volumes`**:
+```bash
+dustoff clean --docker --docker-volumes
 ```
 
 #### Clean with Time Cutoff
@@ -170,7 +175,7 @@ dustoff schedule remove --name weekly_prune
 
 `dustoff` supports both global and local configuration files.
 
-#### Global Config (`~/.config/dustoff/config.toml`)
+#### Global Config (`$XDG_CONFIG_HOME/dustoff/config.toml`, default `~/.config/dustoff/config.toml`)
 You can define custom global cache specifications that will automatically merge with default specifications:
 ```toml
 [[global_caches]]

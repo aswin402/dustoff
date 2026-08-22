@@ -13,7 +13,7 @@ Automatically detects and cleans global package caches, compiler build outputs, 
 * **Go**: Go build cache (`~/.cache/go-build`) and Go modules (`~/go/pkg/mod`).
 * **Gradle**: Gradle wrapper distributions and dependency caches (`~/.gradle/caches`).
 * **Maven**: Maven local artifacts (`~/.m2/repository`).
-* **Docker / Podman**: Unused images, containers, volumes, and build caches queried and pruned via CLI runtimes.
+* **Docker / Podman**: Unused images, stopped containers, and build caches queried and pruned via CLI runtimes. Data volumes are only pruned with the explicit `--docker-volumes` flag.
 
 ---
 
@@ -53,7 +53,7 @@ Redesigned visual output and interactive options for a premium terminal experien
 
 ## 📊 6. Cleanup History Log
 Tracks and reports cumulative disk space reclaimed over time (viewable via `dustoff history`):
-* **Audit Database**: Saves cleanup session metadata locally in `~/.local/share/dustoff/history.json`.
+* **Audit Database**: Saves cleanup session metadata locally in `$XDG_DATA_HOME/dustoff/history.json` (default `~/.local/share/dustoff/history.json`). A corrupt file is backed up as `history.json.corrupt-<timestamp>` rather than overwritten.
 * **Details Recorded**: Logs timestamps, action type (Global/Local), targets affected, file counts, and reclaimed bytes.
 * **Summary Stats**: Calculates and displays total clean runs, total files deleted, and all-time cumulative disk space reclaimed.
 
