@@ -28,6 +28,7 @@ pub struct GlobalCleanOptions {
     pub gradle: bool,
     pub maven: bool,
     pub docker: bool,
+    pub docker_volumes: bool,
 }
 
 pub fn run_global_clean(options: GlobalCleanOptions) -> Result<()> {
@@ -159,7 +160,14 @@ pub fn run_global_clean(options: GlobalCleanOptions) -> Result<()> {
         let mut deleted_bytes = 0;
 
         if spec.name == "docker" {
-            match clean_docker_cache(options.dry_run) {
+            if options.cutoff.is_some() {
+                println!(
+                    "  {} Time cutoff is not supported for Docker/Podman pruning. Skipping.",
+                    "Warning:".yellow()
+                );
+                continue;
+            }
+            match clean_docker_cache(options.docker_volumes, options.dry_run) {
                 Ok((files, bytes)) => {
                     deleted_files += files;
                     deleted_bytes += bytes;

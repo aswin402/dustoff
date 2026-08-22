@@ -91,12 +91,10 @@ pub fn get_cache_specs() -> Vec<CacheSpec> {
         cargo_paths.into_iter().flatten().collect(),
     ));
 
-    // 2. Node.js / npm Cache
-    let npm_paths = vec![path_from_env_or_default(
-        env_path("NPM_CONFIG_CACHE"),
-        "~/.npm/_cacache",
-        &[],
-    )];
+    // npm reads lowercase `npm_config_*` env vars on Linux; keep the uppercase
+    // spelling as a secondary fallback.
+    let npm_cache = env_path("npm_config_cache").or_else(|| env_path("NPM_CONFIG_CACHE"));
+    let npm_paths = vec![path_from_env_or_default(npm_cache, "~/.npm/_cacache", &[])];
     specs.push(CacheSpec::new(
         "npm",
         "Node.js / npm Cache",
@@ -326,7 +324,8 @@ pub fn clean_cache_path(
         }
     }
 
-    // Delete files
+    // Delete files, tolerating individual failures so one bad file does not
+    // abort the whole sweep.
     for (file_path, file_size) in &files_to_delete {
         bytes_deleted += file_size;
         files_deleted += 1;
@@ -342,7 +341,11 @@ pub fn clean_cache_path(
                     let _ = set_permissions(file_path, perms);
                 }
             }
-            remove_file(file_path)?;
+            if let Err(e) = remove_file(file_path) {
+                files_deleted -= 1;
+                bytes_deleted -= file_size;
+                eprintln!("Failed to delete {}: {}", file_path.display(), e);
+            }
         }
     }
 
@@ -467,7 +470,7 @@ pub fn get_docker_stats() -> (u64, u64) {
 }
 
 /// Cleans unused container images, volumes, containers, and build cache.
-pub fn clean_docker_cache(dry_run: bool) -> std::io::Result<(u64, u64)> {
+pub fn clean_docker_cache(include_volumes: bool, dry_run: bool) -> std::io::Result<(u64, u64)> {
     let (items, bytes) = get_docker_stats();
     if bytes == 0 {
         return Ok((0, 0));
@@ -484,7 +487,11 @@ pub fn clean_docker_cache(dry_run: bool) -> std::io::Result<(u64, u64)> {
     let is_docker = docker_check.as_ref().is_ok_and(|out| out.status.success());
 
     if is_docker {
-        run_prune_command("docker", &["system", "prune", "-f", "--volumes"])?;
+        let mut system_args = vec!["system", "prune", "-f"];
+        if include_volumes {
+            system_args.push("--volumes");
+        }
+        run_prune_command("docker", &system_args)?;
         run_prune_command("docker", &["builder", "prune", "-f"])?;
         return Ok((items, bytes));
     }
@@ -493,7 +500,11 @@ pub fn clean_docker_cache(dry_run: bool) -> std::io::Result<(u64, u64)> {
     let is_podman = podman_check.as_ref().is_ok_and(|out| out.status.success());
 
     if is_podman {
-        run_prune_command("podman", &["system", "prune", "-f", "--volumes"])?;
+        let mut system_args = vec!["system", "prune", "-f"];
+        if include_volumes {
+            system_args.push("--volumes");
+        }
+        run_prune_command("podman", &system_args)?;
         return Ok((items, bytes));
     }
 

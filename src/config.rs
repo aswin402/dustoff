@@ -24,9 +24,21 @@ pub struct LocalConfig {
     pub clean_directories: Option<Vec<String>>,
 }
 
+/// Resolves the global config location: `$XDG_CONFIG_HOME/dustoff/config.toml`,
+/// falling back to `~/.config/dustoff/config.toml`.
 pub fn get_global_config_path() -> Option<PathBuf> {
-    let home = home_dir()?;
-    Some(home.join(".config/dustoff/config.toml"))
+    resolve_config_path(std::env::var_os("XDG_CONFIG_HOME").as_deref(), home_dir())
+}
+
+fn resolve_config_path(
+    xdg_config_home: Option<&std::ffi::OsStr>,
+    home: Option<PathBuf>,
+) -> Option<PathBuf> {
+    let base = match xdg_config_home.filter(|value| !value.is_empty()) {
+        Some(dir) => PathBuf::from(dir),
+        None => home?.join(".config"),
+    };
+    Some(base.join("dustoff").join("config.toml"))
 }
 
 pub fn load_global_config() -> GlobalConfig {
@@ -290,5 +302,42 @@ mod tests {
         assert!(err.to_string().contains("invalid clean directory"));
 
         let _ = std::fs::remove_file(temp);
+    }
+
+    #[test]
+    fn test_resolve_config_path_prefers_xdg() {
+        let path = resolve_config_path(
+            Some(std::ffi::OsStr::new("/custom/xdg")),
+            Some(PathBuf::from("/home/tester")),
+        )
+        .unwrap();
+        assert_eq!(path, PathBuf::from("/custom/xdg/dustoff/config.toml"));
+    }
+
+    #[test]
+    fn test_resolve_config_path_empty_xdg_falls_back_to_home() {
+        let path = resolve_config_path(
+            Some(std::ffi::OsStr::new("")),
+            Some(PathBuf::from("/home/tester")),
+        )
+        .unwrap();
+        assert_eq!(
+            path,
+            PathBuf::from("/home/tester/.config/dustoff/config.toml")
+        );
+    }
+
+    #[test]
+    fn test_resolve_config_path_none_xdg_uses_home() {
+        let path = resolve_config_path(None, Some(PathBuf::from("/home/tester"))).unwrap();
+        assert_eq!(
+            path,
+            PathBuf::from("/home/tester/.config/dustoff/config.toml")
+        );
+    }
+
+    #[test]
+    fn test_resolve_config_path_without_home_or_xdg_is_none() {
+        assert!(resolve_config_path(None, None).is_none());
     }
 }

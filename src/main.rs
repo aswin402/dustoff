@@ -100,6 +100,10 @@ enum Commands {
         #[arg(long)]
         docker: bool,
 
+        /// Also prune unused Docker/Podman data volumes (destructive)
+        #[arg(long)]
+        docker_volumes: bool,
+
         /// Directories or paths to exclude from scanning (local project directories only)
         #[arg(short, long, value_delimiter = ',')]
         exclude: Vec<String>,
@@ -171,6 +175,7 @@ fn main() -> Result<()> {
             gradle,
             maven,
             docker,
+            docker_volumes,
             exclude,
         }) => {
             let cutoff = if let Some(ref ot) = older_than {
@@ -188,6 +193,30 @@ fn main() -> Result<()> {
                     println!(
                         "{} Time cutoff is not supported for local project directory cleanup. Ignoring `--older-than`.",
                         "Warning:".yellow()
+                    );
+                }
+                let ignored_filters = [
+                    ("--cargo", cargo),
+                    ("--npm", npm),
+                    ("--bun", bun),
+                    ("--yarn", yarn),
+                    ("--pnpm", pnpm),
+                    ("--pip", pip),
+                    ("--go", go),
+                    ("--gradle", gradle),
+                    ("--maven", maven),
+                    ("--docker", docker),
+                    ("--docker-volumes", docker_volumes),
+                ]
+                .into_iter()
+                .filter(|&(_, set)| set)
+                .map(|(flag, _)| flag)
+                .collect::<Vec<_>>();
+                if !ignored_filters.is_empty() {
+                    println!(
+                        "{} Global cache filters ({}) are not supported for local project cleanup. Ignoring them.",
+                        "Warning:".yellow(),
+                        ignored_filters.join(", ")
                     );
                 }
                 run_project_clean(&clean_path, &exclude, dry_run, yes)?;
@@ -212,6 +241,7 @@ fn main() -> Result<()> {
                     gradle,
                     maven,
                     docker,
+                    docker_volumes,
                 })?;
             }
         }

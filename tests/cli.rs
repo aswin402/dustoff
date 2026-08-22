@@ -235,3 +235,29 @@ fn global_scan_warns_on_invalid_global_config() {
         "stderr was: {stderr}"
     );
 }
+
+#[test]
+fn clean_path_warns_on_ignored_global_filters() {
+    let temp = tempfile::tempdir().unwrap();
+    let project = temp.path().join("node_app");
+    let node_modules = project.join("node_modules");
+    fs::create_dir_all(&node_modules).unwrap();
+    File::create(project.join("package.json")).unwrap();
+    fs::write(node_modules.join("dep.js"), "module.exports = 1;").unwrap();
+
+    let output = dustoff()
+        .args(["clean", "--path"])
+        .arg(&project)
+        .args(["--cargo", "--docker", "--yes"])
+        .output()
+        .unwrap();
+
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("--cargo"), "stdout was: {stdout}");
+    assert!(stdout.contains("--docker"), "stdout was: {stdout}");
+    assert!(
+        !stdout.contains("Cleaning global"),
+        "global cache clean must not run for --path mode: {stdout}"
+    );
+}

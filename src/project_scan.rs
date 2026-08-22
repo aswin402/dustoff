@@ -1,7 +1,6 @@
 use crate::cache::get_path_stats;
 use rayon::prelude::*;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use walkdir::WalkDir;
 
 #[derive(Debug, Clone)]
@@ -69,7 +68,7 @@ pub fn scan_project_caches(root_path: &Path, exclude_dirs: &[String]) -> Vec<Pro
         return Vec::new();
     }
 
-    let found_paths = Mutex::new(Vec::new());
+    let mut found_paths = Vec::new();
 
     // Step 1: Scan and discover paths (pruning recursion into cache folders for maximum speed)
     let walker = WalkDir::new(root_path).into_iter().filter_entry(|entry| {
@@ -107,7 +106,7 @@ pub fn scan_project_caches(root_path: &Path, exclude_dirs: &[String]) -> Vec<Pro
 
         // Check for Node.js node_modules
         if file_name == "node_modules" && parent.join("package.json").exists() {
-            found_paths.lock().unwrap().push(FoundPath {
+            found_paths.push(FoundPath {
                 path: path.to_path_buf(),
                 project_type: "Node.js",
                 name: "node_modules".to_string(),
@@ -120,7 +119,7 @@ pub fn scan_project_caches(root_path: &Path, exclude_dirs: &[String]) -> Vec<Pro
             let is_rust = is_rust_project(parent);
             let is_java = is_java_project(parent);
             if is_rust || is_java {
-                found_paths.lock().unwrap().push(FoundPath {
+                found_paths.push(FoundPath {
                     path: path.to_path_buf(),
                     project_type: if is_rust { "Rust" } else { "Java/Kotlin" },
                     name: "target".to_string(),
@@ -133,7 +132,7 @@ pub fn scan_project_caches(root_path: &Path, exclude_dirs: &[String]) -> Vec<Pro
         if file_name == "venv" || file_name == ".venv" {
             let is_python = is_python_project(parent);
             if is_python {
-                found_paths.lock().unwrap().push(FoundPath {
+                found_paths.push(FoundPath {
                     path: path.to_path_buf(),
                     project_type: "Python",
                     name: file_name.to_string(),
@@ -144,7 +143,7 @@ pub fn scan_project_caches(root_path: &Path, exclude_dirs: &[String]) -> Vec<Pro
 
         // Python caches
         if file_name == "__pycache__" {
-            found_paths.lock().unwrap().push(FoundPath {
+            found_paths.push(FoundPath {
                 path: path.to_path_buf(),
                 project_type: "Python",
                 name: "__pycache__".to_string(),
@@ -154,7 +153,7 @@ pub fn scan_project_caches(root_path: &Path, exclude_dirs: &[String]) -> Vec<Pro
 
         // Python pytest / mypy caches
         if file_name == ".pytest_cache" || file_name == ".mypy_cache" {
-            found_paths.lock().unwrap().push(FoundPath {
+            found_paths.push(FoundPath {
                 path: path.to_path_buf(),
                 project_type: "Python",
                 name: file_name.to_string(),
@@ -167,7 +166,7 @@ pub fn scan_project_caches(root_path: &Path, exclude_dirs: &[String]) -> Vec<Pro
             let is_gradle =
                 parent.join("build.gradle").exists() || parent.join("settings.gradle").exists();
             if is_gradle {
-                found_paths.lock().unwrap().push(FoundPath {
+                found_paths.push(FoundPath {
                     path: path.to_path_buf(),
                     project_type: "Java/Kotlin",
                     name: ".gradle".to_string(),
@@ -181,7 +180,7 @@ pub fn scan_project_caches(root_path: &Path, exclude_dirs: &[String]) -> Vec<Pro
             if (project_type == "Node.js" && is_frontend_cache_dir(file_name))
                 || is_generic_build_output(file_name)
             {
-                found_paths.lock().unwrap().push(FoundPath {
+                found_paths.push(FoundPath {
                     path: path.to_path_buf(),
                     project_type,
                     name: file_name.to_string(),
@@ -196,7 +195,7 @@ pub fn scan_project_caches(root_path: &Path, exclude_dirs: &[String]) -> Vec<Pro
             let local_config = crate::config::load_local_config(&local_config_path);
             if let Some(dirs) = local_config.clean_directories {
                 if dirs.contains(&file_name.to_string()) {
-                    found_paths.lock().unwrap().push(FoundPath {
+                    found_paths.push(FoundPath {
                         path: path.to_path_buf(),
                         project_type: "Custom",
                         name: file_name.to_string(),
@@ -214,8 +213,7 @@ pub fn scan_project_caches(root_path: &Path, exclude_dirs: &[String]) -> Vec<Pro
         let _ = entry; // Just drive the iteration
     }
 
-    let discovered = found_paths.into_inner().unwrap();
-
+    let discovered = found_paths;
     // Step 2: Compute sizes in parallel using Rayon
     discovered
         .into_par_iter()
