@@ -6,7 +6,10 @@ use std::path::Path;
 
 use crate::cache::{self, get_cache_specs, get_spec_stats};
 use crate::project_scan::scan_project_caches;
-use crate::ui::{get_breakdown_bar, get_cache_icon, get_project_icon, print_header};
+use crate::ui::{
+    bar_color_for_cache, bar_color_for_project, get_cache_icon, get_project_icon,
+    print_breakdown_bar, print_header, ScanSpinner,
+};
 use crate::utils::{format_count, format_size};
 
 pub fn run_global_scan() -> Result<()> {
@@ -14,13 +17,17 @@ pub fn run_global_scan() -> Result<()> {
     print_header("Scanning global developer caches...", "");
     let specs = get_cache_specs();
 
+    let mut spinner = ScanSpinner::start(format!("Scanning {} caches", specs.len()));
+
     let mut results: Vec<(&cache::CacheSpec, u64, u64)> = specs
         .par_iter()
         .map(|spec| {
-            let (files, bytes) = get_spec_stats(spec, None);
-            (spec, files, bytes)
+            let stats = get_spec_stats(spec, None);
+            spinner.tick();
+            (spec, stats.0, stats.1)
         })
         .collect();
+    spinner.finish();
 
     let duration = start_time.elapsed();
 
@@ -31,29 +38,13 @@ pub fn run_global_scan() -> Result<()> {
 
     let mut bar_items = Vec::new();
     for (spec, _, bytes) in &results {
-        let color = match spec.name.as_str() {
-            "cargo" => "red",
-            "npm" => "green",
-            "bun" => "yellow",
-            "yarn" => "blue",
-            "pnpm" => "bright_yellow",
-            "pip" => "green",
-            "go" => "cyan",
-            "gradle" => "magenta",
-            "maven" => "blue",
-            "docker" => "bright_cyan",
-            _ => "white",
-        };
-        bar_items.push((spec.label.as_str(), *bytes, color));
+        bar_items.push((spec.label.as_str(), *bytes, bar_color_for_cache(&spec.name)));
     }
 
     println!("Reclaimable Space Breakdown:");
-    let breakdown_bar = get_breakdown_bar(&bar_items, total_bytes, 50);
-    println!(
-        "{} {}\n",
-        breakdown_bar,
-        format_size(total_bytes).bold().yellow()
-    );
+    print_breakdown_bar(&bar_items, total_bytes);
+
+    println!("{}", format_size(total_bytes).bold().yellow());
 
     for (spec, files, bytes) in &results {
         let icon = get_cache_icon(&spec.name);
@@ -102,7 +93,9 @@ pub fn run_project_scan(scan_path: &Path, exclude: &[String]) -> Result<()> {
         &scan_path_abs.display().to_string(),
     );
 
+    let mut spinner = ScanSpinner::start("Scanning project directories");
     let project_caches = scan_project_caches(&scan_path_abs, exclude);
+    spinner.finish();
     let duration = start_time.elapsed();
 
     if project_caches.is_empty() {
@@ -125,26 +118,16 @@ pub fn run_project_scan(scan_path: &Path, exclude: &[String]) -> Result<()> {
         *type_sizes.entry(cache.project_type).or_insert(0) += cache.size_bytes;
     }
 
-    let mut bar_items = Vec::new();
-    for (ptype, bytes) in &type_sizes {
-        let color = match *ptype {
-            "Rust" => "red",
-            "Node.js" => "green",
-            "Python" => "yellow",
-            "Java/Kotlin" => "magenta",
-            _ => "white",
-        };
-        bar_items.push((*ptype, *bytes, color));
-    }
+    let mut bar_items: Vec<(&str, u64, crate::ui::BarColor)> = type_sizes
+        .iter()
+        .map(|(ptype, bytes)| (*ptype, *bytes, bar_color_for_project(ptype)))
+        .collect();
     bar_items.sort_by_key(|&(_, bytes, _)| std::cmp::Reverse(bytes));
 
     println!("Reclaimable Space Breakdown:");
-    let breakdown_bar = get_breakdown_bar(&bar_items, total_bytes, 50);
-    println!(
-        "{} {}\n",
-        breakdown_bar,
-        format_size(total_bytes).bold().yellow()
-    );
+    print_breakdown_bar(&bar_items, total_bytes);
+
+    println!("{}\n", format_size(total_bytes).bold().yellow());
 
     for cache in &project_caches {
         let icon = get_project_icon(cache.project_type);

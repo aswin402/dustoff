@@ -11,7 +11,7 @@ use crate::cache::{
 };
 use crate::history;
 use crate::project_scan::scan_project_caches;
-use crate::ui::{get_cache_icon, get_custom_theme, get_project_icon, print_header};
+use crate::ui::{get_cache_icon, get_custom_theme, get_project_icon, print_header, ScanSpinner};
 use crate::utils::{format_count, format_size};
 
 pub struct GlobalCleanOptions {
@@ -61,14 +61,16 @@ pub fn run_global_clean(options: GlobalCleanOptions) -> Result<()> {
             _ => false,
         });
     }
-
+    let mut spinner = ScanSpinner::start(format!("Scanning {} caches", specs.len()));
     let mut results: Vec<(&cache::CacheSpec, u64, u64)> = specs
         .par_iter()
         .map(|spec| {
-            let (files, bytes) = get_spec_stats(spec, options.cutoff);
-            (spec, files, bytes)
+            let stats = get_spec_stats(spec, options.cutoff);
+            spinner.tick();
+            (spec, stats.0, stats.1)
         })
         .collect();
+    spinner.finish();
 
     if !has_filter && !options.yes {
         let items: Vec<String> = results
@@ -256,7 +258,9 @@ pub fn run_project_clean(
         &clean_path_abs.display().to_string(),
     );
 
+    let mut spinner = ScanSpinner::start("Scanning project directories");
     let mut project_caches = scan_project_caches(&clean_path_abs, exclude);
+    spinner.finish();
 
     if project_caches.is_empty() {
         println!(

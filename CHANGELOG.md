@@ -6,13 +6,13 @@ All notable changes to the `dustoff` project will be documented in this file.
 
 ### Added
 - **XDG Base Directory Support**: Global config now resolves from `$XDG_CONFIG_HOME/dustoff/config.toml` and history from `$XDG_DATA_HOME/dustoff/history.json`, falling back to the legacy home-relative paths.
-- **Opt-in Volume Pruning**: Added `--docker-volumes` to explicitly include unused Docker/Podman data volumes in global cleanup; they are no longer deleted by default.
+- **Animated Terminal Output**: Scans now show a live braille spinner with progress count and elapsed time, and the space breakdown bar fills left-to-right on interactive terminals. Animations auto-disable for pipes/CI and can be forced off with `DUSTOFF_NO_ANIMATION=1`.
 
 ### Changed
 - **Dropped `chrono` Dependency**: History timestamps are now produced by a small internal UTC formatter (`utils::utc_now_string`), removing the last heavyweight date-time crate.
 - **Single-Pass Force Removal**: `remove_dir_all_force` now chmods each parent directory just in time during one bottom-up walk instead of walking the tree twice; an up-front chmod sweep remains as a fallback for exotic trees.
 - **Resilient File Sweeps**: `clean --older-than` no longer aborts mid-cache when a single file fails to delete; failures are reported and counted accurately.
-- **npm Cache Env Var**: The lowercase `npm_config_cache` override is now honored first, matching npm's own behavior on Linux.
+- **Terminal-Aware UI**: Breakdown bar width now adapts to terminal size instead of a hardcoded 50 columns; colors are centralized in a `BarColor` enum replacing duplicated magic strings across modules.
 - **Measured Docker Reclaim**: Docker/Podman cleanup now re-queries the runtime after pruning and reports the measured difference instead of the pre-prune estimate.
 - **Bounded History**: Cleanup history keeps at most the last 500 entries so the JSON log cannot grow indefinitely.
 
