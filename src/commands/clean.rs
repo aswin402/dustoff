@@ -216,9 +216,7 @@ pub fn run_global_clean(options: GlobalCleanOptions) -> Result<()> {
     }
 
     if !options.dry_run && actual_bytes_reclaimed > 0 {
-        let timestamp = chrono::Utc::now()
-            .format("%Y-%m-%d %H:%M:%S UTC")
-            .to_string();
+        let timestamp = crate::utils::utc_now_string();
         let targets = actual_targets;
         let entry = history::HistoryEntry {
             timestamp,
@@ -386,9 +384,7 @@ pub fn run_project_clean(
     }
 
     if !dry_run && actual_bytes_reclaimed > 0 {
-        let timestamp = chrono::Utc::now()
-            .format("%Y-%m-%d %H:%M:%S UTC")
-            .to_string();
+        let timestamp = crate::utils::utc_now_string();
         let targets = actual_targets;
         let entry = history::HistoryEntry {
             timestamp,

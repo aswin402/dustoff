@@ -9,7 +9,8 @@ All notable changes to the `dustoff` project will be documented in this file.
 - **Opt-in Volume Pruning**: Added `--docker-volumes` to explicitly include unused Docker/Podman data volumes in global cleanup; they are no longer deleted by default.
 
 ### Changed
-- **Docker Respects Time Cutoffs**: `clean --older-than` now skips Docker/Podman pruning with a warning instead of silently pruning everything regardless of age.
+- **Dropped `chrono` Dependency**: History timestamps are now produced by a small internal UTC formatter (`utils::utc_now_string`), removing the last heavyweight date-time crate.
+- **Single-Pass Force Removal**: `remove_dir_all_force` now chmods each parent directory just in time during one bottom-up walk instead of walking the tree twice; an up-front chmod sweep remains as a fallback for exotic trees.
 - **Resilient File Sweeps**: `clean --older-than` no longer aborts mid-cache when a single file fails to delete; failures are reported and counted accurately.
 - **npm Cache Env Var**: The lowercase `npm_config_cache` override is now honored first, matching npm's own behavior on Linux.
 - **Measured Docker Reclaim**: Docker/Podman cleanup now re-queries the runtime after pruning and reports the measured difference instead of the pre-prune estimate.

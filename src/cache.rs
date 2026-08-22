@@ -1,5 +1,5 @@
 use home::home_dir;
-use std::fs::{remove_dir_all, remove_file, set_permissions};
+use std::fs::{remove_dir, remove_dir_all, remove_file, set_permissions};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -262,28 +262,66 @@ pub fn get_path_stats(path: &Path, cutoff: Option<SystemTime>) -> (u64, u64) {
     (file_count, total_bytes)
 }
 
-/// Recursively force remove directory by changing permissions to writeable first.
+/// Recursively removes a directory, handling read-only caches (like Go
+/// pkg/mod). Deleting a child only requires write permission on its parent,
+/// so a single bottom-up pass chmods each parent just in time instead of
+/// walking the whole tree twice. Falls back to an up-front chmod sweep plus
+/// `remove_dir_all` if the fast path leaves anything behind (e.g. unreadable
+/// subdirectories).
 pub fn remove_dir_all_force(path: &Path) -> std::io::Result<()> {
     if !path.exists() {
         return Ok(());
     }
 
-    // Set write permissions recursively to handle read-only caches (like Go pkg/mod)
-    for entry in WalkDir::new(path).into_iter().filter_map(|e| e.ok()) {
+    let mut unlocked_parent: Option<PathBuf> = None;
+    for entry in WalkDir::new(path)
+        .contents_first(true)
+        .into_iter()
+        .filter_map(|e| e.ok())
+    {
         let p = entry.path();
-        if let Ok(metadata) = p.metadata() {
-            let mut perms = metadata.permissions();
-            if perms.readonly() {
-                #[cfg(unix)]
-                perms.set_mode(owner_writable_mode(perms.mode(), metadata.is_dir()));
-                #[cfg(not(unix))]
-                perms.set_readonly(false);
-                let _ = set_permissions(p, perms);
-            }
+        if p == path {
+            continue;
+        }
+        let Some(parent) = p.parent() else {
+            continue;
+        };
+        if unlocked_parent.as_deref() != Some(parent) {
+            make_owner_writable(parent);
+            unlocked_parent = Some(parent.to_path_buf());
+        }
+        if entry.file_type().is_dir() {
+            let _ = remove_dir(p);
+        } else {
+            let _ = remove_file(p);
         }
     }
 
-    remove_dir_all(path)
+    match remove_dir(path) {
+        Ok(()) => Ok(()),
+        Err(first_err) => {
+            // Recovery: unlock the whole tree, then delegate to std.
+            for entry in WalkDir::new(path).into_iter().filter_map(|e| e.ok()) {
+                make_owner_writable(entry.path());
+            }
+            remove_dir_all(path).map_err(|_| first_err)
+        }
+    }
+}
+
+/// Grants the owner write permission on a path if it is missing.
+fn make_owner_writable(path: &Path) {
+    let Ok(metadata) = path.metadata() else {
+        return;
+    };
+    let mut perms = metadata.permissions();
+    if perms.readonly() {
+        #[cfg(unix)]
+        perms.set_mode(owner_writable_mode(perms.mode(), metadata.is_dir()));
+        #[cfg(not(unix))]
+        perms.set_readonly(false);
+        let _ = set_permissions(path, perms);
+    }
 }
 
 /// Cleans files in a cache path, obeying the cutoff time and dry_run flag.
@@ -575,5 +613,30 @@ mod tests {
     fn test_path_from_env_or_default_falls_back_to_default() {
         let path = path_from_env_or_default(None, "/tmp/default-cache", &[]).unwrap();
         assert_eq!(path, PathBuf::from("/tmp/default-cache"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_remove_dir_all_force_handles_readonly_tree() {
+        use std::fs;
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("modcache");
+        let nested = root.join("pkg").join("dep");
+        fs::create_dir_all(&nested).unwrap();
+        fs::write(nested.join("f.txt"), "x").unwrap();
+        fs::write(root.join("pkg").join("g.txt"), "y").unwrap();
+
+        // Simulate a Go module cache: read-only files and directories.
+        for file in [nested.join("f.txt"), root.join("pkg").join("g.txt")] {
+            fs::set_permissions(&file, PermissionsExt::from_mode(0o444)).unwrap();
+        }
+        fs::set_permissions(&nested, PermissionsExt::from_mode(0o555)).unwrap();
+        fs::set_permissions(root.join("pkg"), PermissionsExt::from_mode(0o555)).unwrap();
+        fs::set_permissions(&root, PermissionsExt::from_mode(0o555)).unwrap();
+
+        remove_dir_all_force(&root).unwrap();
+        assert!(!root.exists(), "read-only tree must be fully removed");
     }
 }
