@@ -2,7 +2,7 @@
 
 All notable changes to the `dustoff` project will be documented in this file.
 
-## [Unreleased]
+## [0.2.1] - 2026-08-23
 
 ### Added
 - **XDG Base Directory Support**: Global config now resolves from `$XDG_CONFIG_HOME/dustoff/config.toml` and history from `$XDG_DATA_HOME/dustoff/history.json`, falling back to the legacy home-relative paths.
@@ -12,6 +12,8 @@ All notable changes to the `dustoff` project will be documented in this file.
 - **Docker Respects Time Cutoffs**: `clean --older-than` now skips Docker/Podman pruning with a warning instead of silently pruning everything regardless of age.
 - **Resilient File Sweeps**: `clean --older-than` no longer aborts mid-cache when a single file fails to delete; failures are reported and counted accurately.
 - **npm Cache Env Var**: The lowercase `npm_config_cache` override is now honored first, matching npm's own behavior on Linux.
+- **Measured Docker Reclaim**: Docker/Podman cleanup now re-queries the runtime after pruning and reports the measured difference instead of the pre-prune estimate.
+- **Bounded History**: Cleanup history keeps at most the last 500 entries so the JSON log cannot grow indefinitely.
 
 ### Fixed
 - **Crontab Injection**: `schedule add` now rejects task names containing characters outside `[A-Za-z0-9_-]`, preventing injected cron lines via marker comments.

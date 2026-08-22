@@ -493,7 +493,7 @@ pub fn clean_docker_cache(include_volumes: bool, dry_run: bool) -> std::io::Resu
         }
         run_prune_command("docker", &system_args)?;
         run_prune_command("docker", &["builder", "prune", "-f"])?;
-        return Ok((items, bytes));
+        return Ok(diff_docker_stats(items, bytes));
     }
 
     let podman_check = Command::new("podman").args(["system", "df"]).output();
@@ -505,13 +505,22 @@ pub fn clean_docker_cache(include_volumes: bool, dry_run: bool) -> std::io::Resu
             system_args.push("--volumes");
         }
         run_prune_command("podman", &system_args)?;
-        return Ok((items, bytes));
+        return Ok(diff_docker_stats(items, bytes));
     }
 
     Err(Error::new(
         ErrorKind::NotFound,
         "No working Docker or Podman runtime found",
     ))
+}
+/// Reports what a prune actually reclaimed by re-querying the runtime and
+/// taking the difference from the pre-prune estimate.
+fn diff_docker_stats(before_items: u64, before_bytes: u64) -> (u64, u64) {
+    let (after_items, after_bytes) = get_docker_stats();
+    (
+        before_items.saturating_sub(after_items),
+        before_bytes.saturating_sub(after_bytes),
+    )
 }
 
 fn run_prune_command(program: &str, args: &[&str]) -> std::io::Result<()> {

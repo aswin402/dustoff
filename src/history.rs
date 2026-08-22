@@ -5,6 +5,9 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+/// Upper bound on stored entries so the JSON log cannot grow unboundedly.
+const MAX_HISTORY_ENTRIES: usize = 500;
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct HistoryEntry {
     pub timestamp: String,
@@ -34,13 +37,6 @@ pub fn load_history() -> HistoryLog {
         Some(path) => load_history_from(&path),
         None => HistoryLog::default(),
     }
-}
-
-pub fn save_history(log: &HistoryLog) -> std::io::Result<()> {
-    let path = get_history_path().ok_or_else(|| {
-        std::io::Error::new(std::io::ErrorKind::NotFound, "Home directory not found")
-    })?;
-    save_history_to(&path, log)
 }
 
 pub fn load_history_from(path: &Path) -> HistoryLog {
@@ -88,11 +84,20 @@ pub fn save_history_to(path: &Path, log: &HistoryLog) -> std::io::Result<()> {
 }
 
 pub fn append_history_entry(entry: HistoryEntry) {
-    let mut log = load_history();
-    log.entries.push(entry);
-    let _ = save_history(&log);
+    if let Some(path) = get_history_path() {
+        append_history_entry_to(&path, entry);
+    }
 }
 
+fn append_history_entry_to(path: &Path, entry: HistoryEntry) {
+    let mut log = load_history_from(path);
+    log.entries.push(entry);
+    if log.entries.len() > MAX_HISTORY_ENTRIES {
+        let excess = log.entries.len() - MAX_HISTORY_ENTRIES;
+        log.entries.drain(0..excess);
+    }
+    let _ = save_history_to(path, &log);
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,5 +153,26 @@ mod tests {
         let loaded = load_history_from(&path);
         assert_eq!(loaded.entries.len(), 1);
         assert_eq!(loaded.entries[0].targets, vec!["cargo", "npm"]);
+    }
+
+    #[test]
+    fn test_append_caps_entry_count() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("history.json");
+
+        for i in 0..(MAX_HISTORY_ENTRIES + 50) {
+            let mut entry = sample_entry();
+            entry.bytes_reclaimed = i as u64;
+            append_history_entry_to(&path, entry);
+        }
+
+        let log = load_history_from(&path);
+        assert_eq!(log.entries.len(), MAX_HISTORY_ENTRIES);
+        // Oldest entries were dropped: first kept entry is the 50th pushed.
+        assert_eq!(log.entries[0].bytes_reclaimed, 50);
+        assert_eq!(
+            log.entries.last().unwrap().bytes_reclaimed,
+            (MAX_HISTORY_ENTRIES + 49) as u64
+        );
     }
 }
